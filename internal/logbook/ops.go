@@ -80,10 +80,10 @@ func Create(path string, writers []string, label *string, setup func(t *tx) erro
 	}
 	abs, err := AbsPath(path)
 	if err != nil {
-		return "", false, fail("exists", "path を解けない (%s: %v)", path, err)
+		return "", false, argErr("path を解けない (%s: %v)", path, err)
 	}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-		return "", false, fail("exists", "置き場の dir を作れない (%s: %v)", abs, err)
+		return "", false, argErr("置き場の dir を作れない (%s: %v)", abs, err)
 	}
 	abs, _ = AbsPath(abs)
 	if _, err := os.Lstat(abs); err == nil {
@@ -102,7 +102,7 @@ func Create(path string, writers []string, label *string, setup func(t *tx) erro
 		if errors.Is(err, os.ErrExist) {
 			return abs, false, existing(abs, writers, label, same)
 		}
-		return "", false, fail("exists", "file を置けない (%s: %v)", abs, err)
+		return "", false, argErr("file を置けない (%s: %v)", abs, err)
 	}
 	entry, err := readEntry(abs)
 	createdAt := now()
@@ -121,12 +121,12 @@ func build(tmp string, writers []string, setup func(t *tx) error) error {
 	}
 	db, err := openDB(tmp, "rwc")
 	if err != nil {
-		return fail("exists", "一時の file を作れない (%s: %v)", tmp, err)
+		return argErr("一時の file を作れない (%s: %v)", tmp, err)
 	}
 	defer db.Close()
 	b := &Book{Path: tmp, db: db}
 	if _, err := db.ExecContext(context.Background(), "PRAGMA journal_mode=WAL"); err != nil {
-		return fail("exists", "一時の file を WAL にできない (%s: %v)", tmp, err)
+		return argErr("一時の file を作れない (%s: %v)", tmp, err)
 	}
 	return b.write(func(t *tx) error {
 		if err := t.install(writers); err != nil {
@@ -562,6 +562,30 @@ func (b *Book) Watch(reader string, cursor map[string]int64) (*WatchState, error
 		return nil
 	})
 	return st, err
+}
+
+// UnreadAndClosed は Unread と、閉じる行があるかを、同じ時点の logbook から読む。
+func (b *Book) UnreadAndClosed(reader string) ([]Row, bool, error) {
+	var out []Row
+	var closed bool
+	err := b.read(func(t *tx) error {
+		s, err := t.load()
+		if err != nil {
+			return err
+		}
+		if err := s.requireWriter(reader, "読み手"); err != nil {
+			return err
+		}
+		var rows []*row
+		for _, r := range s.rows {
+			if isMessage(r.Kind) && r.To != nil && *r.To == reader && !s.ackedBy(r.ref(), reader) {
+				rows = append(rows, r)
+			}
+		}
+		out, closed = s.views(rows), s.closeRow != nil
+		return nil
+	})
+	return out, closed, err
 }
 
 // IsClosed は閉じる行があるか。

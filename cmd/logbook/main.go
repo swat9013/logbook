@@ -58,12 +58,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	var ue *usageError
 	var le *logbook.Error
 	var ee *exitError
+	var ae *logbook.ArgError
+	if errors.As(err, &ae) {
+		ue = &usageError{ae.Message}
+	}
 	switch {
 	case err == nil:
 		return 0
 	case errors.As(err, &ee):
 		return ee.code
-	case errors.As(err, &ue):
+	case ue != nil || errors.As(err, &ue):
 		fmt.Fprintf(stderr, "引数の誤り: %s (使い方は logbook guide)\n", ue.msg)
 		return 2
 	case errors.As(err, &le):

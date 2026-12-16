@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -27,6 +28,13 @@ type Error struct {
 }
 
 func (e *Error) Error() string { return e.Message }
+
+// ArgError は呼び出し元が渡した path などの誤り。CLI は引数の誤り (exit 2) にする。
+type ArgError struct{ Message string }
+
+func (e *ArgError) Error() string { return e.Message }
+
+func argErr(format string, a ...any) *ArgError { return &ArgError{fmt.Sprintf(format, a...)} }
 
 func fail(code, format string, a ...any) *Error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, a...)}
@@ -86,8 +94,10 @@ func AbsPath(path string) (string, error) {
 	return filepath.Join(dir, filepath.Base(abs)), nil
 }
 
+// openDB は path を URI の path として escape して開く (path の ?・#・% を URI の記号として読ませない)。
 func openDB(path string, mode string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?mode="+mode+"&_pragma=busy_timeout(5000)")
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=" + mode + "&_pragma=busy_timeout(5000)"}
+	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, err
 	}

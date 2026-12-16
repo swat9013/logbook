@@ -228,10 +228,7 @@ func wait(path, reader string, interval, timeout time.Duration, hasTimeout bool,
 		var closed bool
 		err := withBook(path, func(b *logbook.Book) error {
 			var err error
-			if rows, err = b.Unread(reader); err != nil {
-				return err
-			}
-			closed, err = b.IsClosed()
+			rows, closed, err = b.UnreadAndClosed(reader)
 			return err
 		})
 		if err != nil {
