@@ -1,0 +1,43 @@
+@startuml logbook-domain
+' 記述規約:
+' 1. 全属性に {field} を必須とする。PlantUML は () の有無でフィールド / メソッドを判定するため、
+'    括弧を含む属性は hide methods 系の設定下でメソッド扱いされ、画像から無言で消える
+' 2. 検査は必ず exit code で判定する。-tsvg / -tpng は syntax error でもエラー画像を生成して
+'    exit 0 を返しうるので、生成物の有無を成功判定に使わない
+' 3. 境界の内側の担い手は名指さず、役割で書く (README の記述規約)
+hide circle
+hide empty members
+skinparam packageStyle rectangle
+skinparam wrapWidth 360
+
+package "集約: logbook (1 回の仕事の message と acknowledgement を持つ)" as AggLogbook {
+  class "logbook" as Logbook {
+    {field} 置き場 : 使う側の仕組みが渡す
+    {field} 受け持つ仕事 : 書き手と終わりを共有する 1 回の仕事
+  }
+  class "書き込み先" as Slot {
+    {field} 書き手 : 書く役 1 つ
+  }
+  class "message" as Message {
+    {field} id : logbook の中で一意
+    {field} 宛先 : 受け手 1 つ
+    {field} 種類 : 依頼 | 知らせ | 返答 | 取り消し
+    {field} 応える先 : この message が応える message の id。無いこともある
+    {field} 取り消す先 : 取り消しの行が閉じる依頼の id。取り消しの行だけが持つ
+    {field} 本文 : 送り手が出したものと逐語で同じ (書けない送り手の返答は、伏せる処理が知る形の文字列を伏せたうえで)
+    {field} header : 使う側の仕組みが決める欄
+    {field} 時刻 : 書いた時刻
+  }
+  class "acknowledgement" as Ack {
+    {field} 対象 : 読んだ message の id
+    {field} 時刻 : 読んだ時刻
+  }
+}
+
+Logbook "1" *-- "1..n" Slot
+Slot "1" *-- "0..n" Message
+Slot "1" *-- "0..n" Ack
+Message "1" <.. "0..1" Ack : 行を読んだ
+Message "0..1" <.. "0..n" Message : 応える
+Message "1" <.. "0..1" Message : 取り消す
+@enduml

@@ -1,0 +1,62 @@
+@startuml worklist-domain
+' 記述規約:
+' 1. 全属性に {field} を必須とする。PlantUML は () の有無でフィールド / メソッドを判定するため、
+'    括弧を含む属性は hide methods 系の設定下でメソッド扱いされ、画像から無言で消える
+' 2. 検査は必ず exit code で判定する。-tsvg / -tpng は syntax error でもエラー画像を生成して
+'    exit 0 を返しうるので、生成物の有無を成功判定に使わない
+' 3. 境界の内側の担い手は名指さず、役割で書く (README の記述規約)
+' 4. «message» は、その entity が logbook の message の行であることを示す
+hide circle
+hide empty members
+skinparam packageStyle rectangle
+skinparam wrapWidth 360
+
+package "集約: work item (人の対応を待つ 1 件と、その thread)" as AggWorkItem {
+  class "work item" as WorkItem <<message>> {
+    {field} 種類 : 問い | 人に宛てた依頼 (message の種類は依頼)
+    {field} 宛先 : worklist handler
+    {field} 本文 : markdown
+    {field} 問いを上げた作業 : 問いだけが持つ (header)
+    {field} 推奨 : 問いだけが持つ。0..1 (header)
+  }
+  class "選択肢" as Option {
+    {field} 名前 : 選択肢を見分ける語
+    {field} 説明 : 選択肢ごとの文
+  }
+  class "答え" as Answer <<message>> {
+    {field} 種類 : 返答
+    {field} 応える先 : work item の今の行
+    {field} 選んだ選択肢 : 0..1 (header)
+    {field} 本文 : 人の言葉の逐語
+  }
+  class "問い直し" as Requery <<message>> {
+    {field} 種類 : 依頼
+    {field} 宛先 : worklist handler
+    {field} 決まらなかった答え : 答えの id (header)
+    {field} 本文 : markdown
+  }
+}
+
+package "集約: notification (人に宛てた知らせ)" as AggNotification {
+  class "notification" as Notification <<message>> {
+    {field} 種類 : 知らせ
+    {field} 宛先 : worklist handler
+    {field} 本文 : markdown
+  }
+}
+
+package "logbook の設計 doc が持つ集約 (運び)" as External {
+  class "logbook" as Logbook {
+    {field} 受け持つ仕事 : 使う側の仕組みの 1 回の仕事
+  }
+}
+
+WorkItem "1" *-- "0..n" Option
+WorkItem "1" <.. "0..n" Answer : 応える
+WorkItem "1" <.. "0..n" Requery : 同じ thread
+Requery "1" ..> "1" Answer : 決まらなかった答え
+Requery "1" <.. "0..n" Answer : 応える
+Answer "0..1" ..> "0..1" Option : 選んだ
+Logbook "1" ..> "0..n" WorkItem : 行として持つ
+Logbook "1" ..> "0..n" Notification : 行として持つ
+@enduml
