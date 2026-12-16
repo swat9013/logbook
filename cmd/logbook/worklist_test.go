@@ -258,12 +258,20 @@ func TestCanceledQuestionAndLateAnswer(t *testing.T) {
 	if len(e.pending(db)) != 0 {
 		t.Fatal("取り消した問いが出る")
 	}
-	e.ok("worklist", "answer", db, ref, "--option", "push")
-	human := rowsOf(e.ok("unread", db, "--reader", "asker"))
-	if len(human) != 1 || human[0]["reply_to"] != ref {
-		t.Fatalf("遅れた答え %v", human)
+	e.refuse("already_canceled", "worklist", "answer", db, ref, "--option", "push")
+	e.refuse("already_canceled", "worklist", "answer", db, ref, "--file", e.file("自由な文"))
+	if n := len(rowsOf(e.ok("unread", db, "--reader", "asker"))); n != 0 {
+		t.Fatalf("取り消した問いへの答えが書かれた: %d", n)
 	}
-	e.refuse("already_canceled", "worklist", "reask", db, human[0]["ref"].(string), "--from", "asker", "--file", e.file("x"))
+	req := e.ok("worklist", "request", db, "--from", "asker", "--file", e.file("頼む"))["ref"].(string)
+	e.ok("cancel", db, req, "--from", "asker", "--file", e.file("要らなくなった"))
+	e.refuse("already_canceled", "worklist", "reply", db, req, "--file", e.file("済んだ"))
+	// 応えた後に取り消された依頼は無い (cancel が already_replied で拒む) ので、reask の already_canceled は問い直しの後の取り消しで確かめる
+	q := e.ask(db)
+	human := e.answerFree(db, q, "両方")
+	current := e.reask(db, human, "どちらを")
+	e.ok("cancel", db, current, "--from", "asker", "--file", e.file("会話で受けた"))
+	e.refuse("already_canceled", "worklist", "answer", db, current, "--option", "push")
 }
 
 func TestRequestAndReply(t *testing.T) {

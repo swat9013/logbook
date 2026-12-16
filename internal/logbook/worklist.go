@@ -455,6 +455,9 @@ func (t *tx) answerRow(s *snap, h, target, text string, header json.RawMessage, 
 	if err != nil {
 		return "", false, err
 	}
+	if it.canceled {
+		return "", false, fail("already_canceled", "%s には取り消しの行が既にある", target)
+	}
 	if err := check(it); err != nil {
 		return "", false, err
 	}

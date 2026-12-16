@@ -132,6 +132,46 @@ func TestParallelWorklistReplyAndReask(t *testing.T) {
 	}
 }
 
+// (L40): 取り消しと応える行が並んでも、片方だけが通る。
+func TestCancelRacesWithRepliesAndOnlyOneWins(t *testing.T) {
+	e := newEnv(t)
+	db := e.worklistDB()
+	cancelBody, replyBody := e.file("要らなくなった"), e.file("済んだ")
+	for round := 0; round < 5; round++ {
+		ref := e.ok("worklist", "request", db, "--from", "asker", "--file", e.file("頼む"))["ref"].(string)
+		q := e.ask(db)
+		var rs [4]result
+		var wg sync.WaitGroup
+		calls := [][]string{
+			{"cancel", db, ref, "--from", "asker", "--file", cancelBody},
+			{"worklist", "reply", db, ref, "--file", replyBody},
+			{"cancel", db, q, "--from", "asker", "--file", cancelBody},
+			{"post", db, "--from", "asker", "--to", "asker", "--kind", "reply", "--file", replyBody, "--reply-to", q, "--first-reply"},
+		}
+		for i, args := range calls {
+			wg.Add(1)
+			go func(i int, args []string) {
+				defer wg.Done()
+				rs[i] = e.parallel(1, args...)[0]
+			}(i, args)
+		}
+		wg.Wait()
+		for pair := 0; pair < 2; pair++ {
+			a, b := rs[pair*2], rs[pair*2+1]
+			if (a.code == 0) == (b.code == 0) {
+				t.Fatalf("round %d pair %d: 片方だけが通らない: %+v / %+v", round, pair, a, b)
+			}
+			loser := a
+			if a.code == 0 {
+				loser = b
+			}
+			if loser.code != 1 || !(strings.Contains(loser.stderr, "already_replied") || strings.Contains(loser.stderr, "already_canceled")) {
+				t.Fatalf("round %d pair %d: 負けた側の理由 %+v", round, pair, loser)
+			}
+		}
+	}
+}
+
 // (L33): lock を 5 秒待っても取れなければ、書かずに busy で exit 1。
 func TestBusy(t *testing.T) {
 	if testing.Short() {

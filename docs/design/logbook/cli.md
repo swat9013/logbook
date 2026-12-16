@@ -52,7 +52,7 @@
 | `create <db>` | `--writer <書き手>` を 1 つ以上・`[--label <文>]` | `{"path": <絶対 path>, "writers": [...], "created": <新しく作ったか>}` | 違う書き手か label の file が既にある・書き手の名前の形 |
 | `add-writer <db>` | `--writer <書き手>` を 1 つ以上 | `{"writers": [...]}` | 既にある書き手・閉じた logbook |
 | `register <db>` | `[--label <文>]` | `{"path": ..., "label": ...}` | logbook でない file |
-| `post <db>` | `--from`・`--to`・`--kind request\|notice\|reply`・`--file`・`[--header-file]`・`[--reply-to <ref>]`・`[--first-reply]`・`[--key <鍵>]` | `{"ref": ..., "created": <新しく書いたか>}` | 書き手か宛先が無い・応える先が無い・宛先が応える先の書き手でない・`--first-reply` で応える先に応える行が既にある・鍵の食い違い・閉じた logbook |
+| `post <db>` | `--from`・`--to`・`--kind request\|notice\|reply`・`--file`・`[--header-file]`・`[--reply-to <ref>]`・`[--first-reply]`・`[--key <鍵>]` | `{"ref": ..., "created": <新しく書いたか>}` | 書き手か宛先が無い・応える先が無い・宛先が応える先の書き手でない・`--first-reply` で応える先に応える行か取り消しの行が既にある・鍵の食い違い・閉じた logbook |
 | `record <db>` | `--from`・`--file`・`[--header-file]`・`[--key]` | `{"ref": ..., "created": ...}` | 書き手が無い・鍵の食い違い・閉じた logbook |
 | `cancel <db> <ref>` | `--from`・`--file` (理由)・`[--key]` | `{"ref": ..., "created": ...}` | 自分の依頼でない・応える行か取り消しの行が既にある・理由が空・閉じた logbook |
 | `ack <db> <ref>...` | `--reader` | `{"acked": [<新しく付けた ref>], "already": [<既に付いていた ref>]}` | 読み手に宛てた行でない・閉じた logbook |
@@ -93,8 +93,8 @@
 | `ask <db>` | `--from`・`--file`・`--question-file`・`[--header-file]`・`[--key]` | `{"ref": ..., "created": ...}` | 問いの JSON の形・本文が空 |
 | `request <db>` | `--from`・`--file`・`[--header-file]`・`[--key]` | 同上 | 本文が空 |
 | `notify <db>` | `--from`・`--file`・`[--header-file]`・`[--key]` | 同上 | 本文が空 |
-| `answer <db> <ref>` | `--option <label>` か `--file`・`[--key]` | `{"ref": ..., "created": ...}` | 問いの今の行でない・選択肢に無い label・空の答え・鍵の食い違い |
-| `reply <db> <ref>` | `--file`・`[--key]` | `{"ref": ..., "created": ...}` | 依頼の今の行でない・応える行が既にある (`--first-reply` と同じ確かめ。同じ鍵の行なら拒まずにその ref を返す)・空の応え・鍵の食い違い |
+| `answer <db> <ref>` | `--option <label>` か `--file`・`[--key]` | `{"ref": ..., "created": ...}` | 問いの今の行でない・取り消した問い・選択肢に無い label・空の答え・鍵の食い違い |
+| `reply <db> <ref>` | `--file`・`[--key]` | `{"ref": ..., "created": ...}` | 依頼の今の行でない・応える行か取り消しの行が既にある (`--first-reply` と同じ確かめ。同じ鍵の行なら拒まずにその ref を返す)・空の応え・鍵の食い違い |
 | `reask <db> <ref>` | `--from`・`--file`・`[--header-file]`・`[--key]` | `{"ref": ..., "created": ...}` | 今の行への返答でない・`--from` の出し手の work item でない・取り消した work item・鍵の食い違い |
 | `ack <db> <ref>...` | – | `{"acked": [...], "already": [...]}` | handler に宛てた notification・work item の行でない |
 | `pending [<db>]` | `<db>` か `--all` のどちらか | `{"items": [<item>]}` | 読めない file (`--all` では飛ばして stderr に 1 行) |
@@ -107,6 +107,7 @@
 - (L37) `worklist` の書き込む subcommand の `--key` は、logbook の (L15) と同じに扱う。`answer` は 2 つ目の答えを拒まないので、再試行で答えを重ねないには鍵を渡す
 - (L38) `ask`・`request`・`notify`・`reask` の `--header-file` は、下の「worklist が予約する header の鍵」を持てない。持てば `reserved_key` で拒む
 - (L22) `pending --all` は、索引に載った開いている logbook のうち、worklist の記録の行を持つものだけを読む
+- (L40) `post --first-reply`・`worklist answer`・`worklist reply` は、応える先に取り消しの行が既にあれば `already_canceled` で拒む。確かめは書き込みと同じ transaction で行い ((L18))、取り消しと並んでも片方だけが通る
 - (L23) `answer` と `reply` は、同じ transaction で今の行に handler の acknowledgement が無ければ書く
 
 見直し条件: 置かない (契約の形の決定で、実挙動の監査が測れる量が無い)
@@ -163,7 +164,7 @@ thread の要素:
 | `no_row` | 指した行が無い |
 | `not_addressed` | 読み手に宛てた行でない・応える行の宛先が応える先の書き手でない |
 | `already_replied` | 応える行が既にある (`--first-reply`・`cancel`・`worklist reply`) |
-| `already_canceled` | 取り消しの行が既にある |
+| `already_canceled` | 取り消しの行が既にある (`cancel`・`--first-reply`・`worklist answer`・`worklist reply`・`worklist reask`) |
 | `not_own_request` | 自分が書いた依頼でない |
 | `closed` | 閉じた logbook に書こうとした |
 | `key_conflict` | 同じ鍵の行があり、中身が違う |

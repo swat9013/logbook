@@ -263,6 +263,9 @@ func (t *tx) post(s *snap, a PostArgs) (string, bool, error) {
 		if a.FirstReply && s.replied[a.ReplyTo] {
 			return "", false, fail("already_replied", "%s には応える行が既にある", a.ReplyTo)
 		}
+		if a.FirstReply && s.canceled[a.ReplyTo] {
+			return "", false, fail("already_canceled", "%s には取り消しの行が既にある", a.ReplyTo)
+		}
 	}
 	ref, err := t.insert(d)
 	if err != nil {

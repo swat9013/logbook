@@ -28,6 +28,7 @@
 - 人が依頼に応えたら `logbook worklist reply <db> <依頼の今の行の ref> --file <応えの file>` で書く。人の言葉は打ち直さず、逐語で file にして渡す。依頼に acknowledgement が同時に付く。知らせには応える行を書かない
 - 人が問いに答えたら `logbook worklist answer <db> <問いの今の行の ref> (--option <label> | --file <答えの file>)` で書く。人の言葉は打ち直さず、逐語で file にして渡す。問いに acknowledgement が同時に付く。すでに別の行が応えた問いに答えたときも `answer` で書く (後の答えは 2 つ目の答えの行として残る)。再試行で答えを重ねないよう `--key` を渡す
 - 今の行でない ref を指すと `not_current_row` で拒み、理由に今の行の ref を示す
+- 出し手が取り消した問いと依頼への `answer`・`reply` は `already_canceled` で拒む。人には、その work item が取り消されたことを示す
 - 人が知らせか依頼を確かめたと操作したら `logbook worklist ack <db> <ref>...` で acknowledgement を書く。表示しただけでは書かない
 - 人の言葉を除く本文は markdown として描く。人の言葉は markdown として描かず、素の文字で出す
 

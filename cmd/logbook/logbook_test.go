@@ -155,6 +155,10 @@ func TestFirstReply(t *testing.T) {
 	e.refuse("already_replied", "post", db, "--from", "b", "--to", "a", "--kind", "reply", "--file", e.file("会話の応え"), "--reply-to", ref, "--first-reply")
 	// --first-reply の無い応える行は拒まない
 	e.post(db, "b", "a", "reply", "2 つ目", "--reply-to", ref)
+	canceled := e.post(db, "a", "h", "request", "取り消す依頼")
+	e.ok("cancel", db, canceled, "--from", "a", "--file", e.file("要らなくなった"))
+	e.refuse("already_canceled", "post", db, "--from", "h", "--to", "a", "--kind", "reply", "--file", e.file("x"), "--reply-to", canceled, "--first-reply")
+	e.post(db, "h", "a", "reply", "--first-reply の無い応えは書ける", "--reply-to", canceled)
 	e.refuse("not_addressed", "post", db, "--from", "b", "--to", "h", "--kind", "reply", "--file", e.file("x"), "--reply-to", ref)
 	e.refuse("no_row", "post", db, "--from", "b", "--to", "a", "--kind", "reply", "--file", e.file("x"), "--reply-to", "a:99")
 }
