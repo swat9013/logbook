@@ -4,9 +4,11 @@
 
 ## 目的
 
-- 根拠 (体験 1): session の画面に示しただけの依頼は、画面が流れると人から見えなくなる ([goal の設計 doc の観測](../goal/observations/2026-12-02-human-requests-scroll-away.md))。人が端末を離れた間に出た問いも、戻ったときに画面の上に流れている
+- 根拠 (体験 1): session の画面に示しただけの依頼は、画面が流れると人から見えなくなる (goal の設計 doc の観測 (swat-skills の `docs/design/goal/observations/2026-12-02-human-requests-scroll-away.md`))。人が端末を離れた間に出た問いも、戻ったときに画面の上に流れている
 - 根拠 (体験 2): 人との通信は、agent どうしの通信より豊かな表現 (見出し・箇条・code・図) と、柔軟な答え (選択肢と自由な文) を求められる。人が読む本文を素の文字で見せると、記号を人が読み解くことになる ([logbook の設計 doc の観測](../logbook/observations/2026-12-02-markdown-in-message-body.md))
 - 根拠 (体験 3): 表現と答えの形と画面との取り決めを持つ仕組みが 1 つなら、goal を進める仕組みと設計を詰める作業が、それぞれの設計 doc に同じ規則を書かずに済む
+- 根拠 (体験 4): 人に問う仕事は並んで走る (goal・設計を詰める作業・子の session)。仕事ごとに画面が分かれると、人はどの画面に対応待ちがあるかを探して回ることになる。dotfiles の herdr のサイドバーは goal の対応待ちしか出せなかった (dotfiles の `docs/adr/0033-goal-pending-mod-uses-goal-api.md`)
+- 根拠 (P6): 体験 4 の根拠と同じ
 - 根拠 (O1): 人の受け取りと答えやすさを削った仕組みは、人が会話の画面を遡って問いを探すか、選択肢の外の考えを言えない形に戻り、目的を果たさない
 - 却下 (O1): 体験 3 を優先し、答えの形を選択肢に限る案。理由: 選択肢の外の考えを人が言えず、問いを出し直す往復が増える
 
@@ -14,7 +16,7 @@
 
 - 根拠 (1): 運び (届いたか・逐語か・依頼が閉じたか) は agent どうしの通信と同じ層で、logbook の保証をそのまま使える
 - 根拠 (2): logbook の外に別の記録を持つと、同じ保証の規則と部品が 2 組になる
-- 却下 (1): 運びまで worklist の側に別に作る案。理由: 届いた保証を作り直すことになり、agent どうしの受け渡しのために経路ごとの仕組みを新しく作らない決定 ([plugin の設計 doc の system.md](../swat-skills/system.md)「logbook」の (B202)) と食い違う
+- 却下 (1): 運びまで worklist の側に別に作る案。理由: 届いた保証を作り直すことになり、agent どうしの受け渡しのために経路ごとの仕組みを新しく作らない決定 (plugin の設計 doc の system.md (swat-skills の `docs/design/swat-skills/system.md`)「logbook」の (B202)) と食い違う
 - 根拠 (3): logbook は書き手をまたぐ順序を保たない (logbook の (G6))。問い直しは決まらなかった答えを header に持ち、返事は問い直しに応えるので、連なりを辿れば書き手をまたいでも順が決まる
 
 ## ユースケース
@@ -40,6 +42,7 @@
 - 却下 (B4): 人に宛てた行の規則を logbook の設計 doc に置く案。理由: logbook は何を message にするかを決めない側 (logbook の (B3)・(B36)) で、人の画面向けの規則がそこに積もると、logbook が使う側の仕組みの約束を持つことになる
 - 却下 (B4): 人に宛てた行の規則を一旦 logbook に置き、後で切り出す案。理由: 置いている間に人向けの規則が logbook に積もり、切り出す範囲が広がる
 - 却下 (B4): goal の記録の形を開き、goal でない作業も goal の記録の人に宛てた依頼を使う案。理由: goal でない session に goal の作法 (goal 契約・goal の状態) を持ち込む
+- 根拠 (B60): 人が決めた (2026-12-16)。worklist は goal の対応待ちを出すためだけのものにせず、AI と人のあいだの messaging の汎用の仕組みにする。使う側の語と状態を持つと、goal を使わない仕事が goal の作法を持ち込むことになる (下の却下 (B4) の、goal の記録の形を開く案と同じ)
 - 根拠 (B7): 人の対応を待つ項目の一覧を人に見せる仕組みを、WfMC の参照モデルは worklist と呼び、その項目を work item、一覧を人に見せる client を worklist handler と呼ぶ。語の組で、一覧・1 件・画面を分けて呼べる
 - 根拠 (B7): agent の分野で定着した語ではないので、用語集の定義の文で補う
 - 却下 (B7): human-in-the-loop と呼ぶ案。理由: 用語集で steering の loop の型を指し、衝突する
@@ -57,10 +60,13 @@
 - 根拠 (B14): worklist handler は記録を読み直して表示するので、合図を受ける口を持たなくてよい。画面の実装ごとに合図の受け方を決めずに済む
 - 根拠 (B15): 人は端末を離れることがあり、人に宛てた行に acknowledgement が付かないのは正常である。送り直しても、人が戻るまで読まれない
 - 却下 (B15): 人に宛てた行にも logbook の (B15) の送り直しを当てる案。理由: 上の根拠のとおり、送り直しが人の戻るまで続く
-- 根拠 (B54): 口を worklist だけを受け持つ script に置けば、goal でない作業 (設計を詰める作業) も、goal の script を経ずに同じ口で人に問える。logbook の口を logbook だけを受け持つ script に置くのと同じ置き方で、運びの口と表現の口が分かれる
+- 根拠 (B54): 人が決めた (2026-12-16)。worklist の口は logbook と同じ binary の `worklist` の名前空間に置く。worklist は独自の表を持たず logbook の行と header の規則だけで成り立つので、確かめと書き込みを同じ transaction で行うには、logbook と同じ process で動く必要がある (logbook の設計規則 (14))。名前空間を分ければ、運びの口と表現の口は subcommand の名前で分かれ、設計 doc も分かれたまま保てる
+- 根拠 (B61)・(B62): 体験 4 の根拠と同じ。索引は logbook が持つ (logbook の (B91)〜(B97)) ので、worklist は索引の上に横断の読み込みを足すだけで済む
+- 根拠 (B63): worklist の名前空間も同じ binary の CLI なので、logbook の CLI の規則 (契約・使い方の文書・配り方) をそのまま受ける
 - 根拠 (B55): 使う側の script が口を自分の中に持つと、work item の形の規則が使う側の数だけ書かれ、体験 3 を果たさない
 - 却下 (B54): goal の記録を書く script を広げ、worklist の口を持たせる案。理由: goal でない作業が goal の script を呼ぶことになり、goal でない session に goal の作法を持ち込む (「システム境界」の却下 (B4) の、goal の記録の形を開く案と同じ)
-- 却下 (B54): logbook の口の script に worklist の口を足す案。理由: logbook が人の画面向けの規則を持つ形に戻る (「システム境界」の却下 (B4) の、人に宛てた行の規則を logbook の設計 doc に置く案と同じ。決定した時点の記録は [decision/0001](decision/0001-worklist-over-logbook.md))
+- 却下 (B54): logbook の subcommand に worklist の操作を名前空間を分けずに混ぜる案。理由: logbook が人の画面向けの規則を持つ形に戻る (「システム境界」の却下 (B4) の、人に宛てた行の規則を logbook の設計 doc に置く案と同じ。決定した時点の記録は [decision/0001](decision/0001-worklist-over-logbook.md))
+- 却下 (B54): worklist を別の binary にする案。理由: worklist の確かめ (依頼への応えは今の行 1 つに 1 つまで) と書き込みが、logbook の CLI の transaction の外に出る。2 つの binary の版も割れる
 - 根拠 (B59): 書き込みの口と読み込みの口は、header の欄の名前と work item の形を共有する。1 つの script に置けば、形を直すときに書く側と読む側が食い違わない
 - 根拠 (B56): worklist の形を揃えて返せば、worklist handler は使う側の仕組みによらず同じ形を描ける ((B1))
 - 根拠 (B58): 使う側の仕組みは、message に添える欄を header に足す (logbook の (B36)・(B37))。読み込みの口が足された欄を落とすと、使う側の仕組みは同じ行を logbook から読み直すことになる
@@ -69,6 +75,8 @@
 ## 記録の単位と置き場
 
 - 根拠 (B16): 1 回の仕事の書き手と人に宛てた行が同じ logbook にあれば、問いと答えが仕事の行と同じ 1 冊から組み立てられる。worklist が自分の logbook を持つと、終わりを共有しない仕事の行が 1 冊に入る (logbook の (B28))
+- 根拠 (B64)・(B65): 横断して読む handler は、logbook ごとの handler の名前を知らない。名前を logbook の中の記録の行に残せば、呼び出し元が名前を渡さずに済み、名前を取り違えた書き込みも起きない
+- 却下 (B64): handler の名前を登録の索引の項に置く案。理由: 索引は logbook の場所だけを持つ (logbook の (B94))。名前を写すと、logbook と索引の 2 か所に同じ事実が載る
 - 根拠 (B57): 書き込み先は書き手ごとに分かれ (logbook の (G2))、その名前は使う側の仕組みの記録に残る。logbook を渡す側と同じ使う側の仕組みが名前も渡せば ((B16))、使う側の仕組みは既に書いた記録の名前を変えずに worklist の口へ移れる
 - 却下 (B57): worklist が書き込み先の名前を固定する案。理由: 使う側の仕組みが既に別の名前で書いた記録 (利用者の手元の database) が固定した名前では読めなくなり、変更を revert しても利用者の手元の記録は戻らない
 
@@ -111,3 +119,15 @@
 
 - 根拠 (B52): 問いは、応える行か取り消しの行で閉じる (logbook の設計規則 (11))。出し手は自分の依頼に応える行を書かない ([logbook の rationale.md](../logbook/rationale.md)「設計規則」の却下 (11)) ので、会話で決まった問いは取り消しの行で閉じる。閉じないと、worklist handler が採られない問いを出し続ける
 - 根拠 (B53): 取り消しと行き違いに worklist handler から答えが書かれうる (logbook の (B68))。採ると、同じ問いに 2 つの答えが当たる
+
+## この repo が配る worklist handler
+
+- 根拠 (B66): 人が決めた (2026-12-16)。herdr のサイドバーの mod を dotfiles から logbook の repo に移し、置き場は `integrations/herdr/` を第一案にする。logbook を単独で使う人にも、人宛ての対応待ちを出す画面を届けられる
+- 根拠 (B67): mod が file を直に読むと、行の形を変えたときに mod も直すことになる。CLI の契約だけを呼べば、mod は契約の版にだけ依る
+- 根拠 (B68): (B60) の根拠と同じ。mod が goal の語を持つと、goal でない仕事の対応待ちを出せない
+- 根拠 (B69): mod は herdr app の設定の dir に置かれ、binary と別の時機に更新される。契約の版が合わないまま書くと、答えの行の形が崩れうる
+- 根拠 (B70)・(B71): サイドバーが隠れている間は mod が動かない (dotfiles の `docs/adr/0034-goal-pending-in-right-sidebar.md`)。出し手は handler へ合図を送らない ((B14)) ので、出す役は人の session の側の hook が持つ。横断して読む口があるので、session ごとに使う側の記録を登録する必要は無い
+- 根拠 (B72): binary が herdr の file を埋め込むと、logbook の binary が特定の画面の実装を持つことになり ((B6))、herdr app の mod の API の変化で binary の release が要る
+- 却下 (B66): mod を dotfiles に残す案。理由: dotfiles は個人の設定の配布で、logbook を単独で使う人に届かない
+- 却下 (B72): binary に mod を埋め込み、`logbook herdr install` で置く案。理由: 上の根拠 (B72) のとおり。版の食い違いは (B69) の確かめで止める
+- 却下 (B71): hook が session を登録し、mod が登録から使う側の記録を引く今の形を残す案。理由: 登録は使う側の記録を引く口 (goal の `human logbook`) に依り、goal でない仕事の対応待ちを出せない

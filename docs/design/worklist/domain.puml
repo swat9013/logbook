@@ -48,6 +48,10 @@ package "集約: notification (人に宛てた知らせ)" as AggNotification {
 package "logbook の設計 doc が持つ集約 (運び)" as External {
   class "logbook" as Logbook {
     {field} 受け持つ仕事 : 使う側の仕組みの 1 回の仕事
+    {field} label : 人に見せる仕事の名前
+  }
+  class "handler の記録" as HandlerRecord {
+    {field} handler の書き込み先の名前 : 記録の行の header
   }
 }
 
@@ -59,4 +63,5 @@ Requery "1" <.. "0..n" Answer : 応える
 Answer "0..1" ..> "0..1" Option : 選んだ
 Logbook "1" ..> "0..n" WorkItem : 行として持つ
 Logbook "1" ..> "0..n" Notification : 行として持つ
+Logbook "1" ..> "1" HandlerRecord : 記録の行として持つ
 @enduml

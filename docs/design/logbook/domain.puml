@@ -14,6 +14,7 @@ package "集約: logbook (1 回の仕事の message と acknowledgement を持�
   class "logbook" as Logbook {
     {field} 置き場 : 使う側の仕組みが渡す
     {field} 受け持つ仕事 : 書き手と終わりを共有する 1 回の仕事
+    {field} label : 人に見せる仕事の名前
   }
   class "書き込み先" as Slot {
     {field} 書き手 : 書く役 1 つ
@@ -27,6 +28,18 @@ package "集約: logbook (1 回の仕事の message と acknowledgement を持�
     {field} 本文 : 送り手が出したものと逐語で同じ (書けない送り手の返答は、伏せる処理が知る形の文字列を伏せたうえで)
     {field} header : 使う側の仕組みが決める欄
     {field} 時刻 : 書いた時刻
+    {field} 冪等の鍵 : 呼び出し元が渡す文字列。無いこともある
+  }
+  class "記録の行" as Record {
+    {field} id : logbook の中で一意
+    {field} 本文 : 使う側の仕組みが書く
+    {field} header : 使う側の仕組みが決める欄 (状態・契約・設定など)
+    {field} 冪等の鍵 : 呼び出し元が渡す文字列。無いこともある
+    {field} 時刻 : 書いた時刻
+  }
+  class "閉じる行" as Close {
+    {field} 理由 : 本文。空でもよい
+    {field} 時刻 : 閉じた時刻
   }
   class "acknowledgement" as Ack {
     {field} 対象 : 読んだ message の id
@@ -37,7 +50,18 @@ package "集約: logbook (1 回の仕事の message と acknowledgement を持�
 Logbook "1" *-- "1..n" Slot
 Slot "1" *-- "0..n" Message
 Slot "1" *-- "0..n" Ack
+Slot "1" *-- "0..n" Record
+Logbook "1" *-- "0..1" Close : 書き手の 1 つが書く
 Message "1" <.. "0..1" Ack : 行を読んだ
 Message "0..1" <.. "0..n" Message : 応える
 Message "1" <.. "0..1" Message : 取り消す
+package "集約: 登録の索引 (開いている logbook を置き場を知らずに引く)" as AggIndex {
+  class "索引の項" as IndexEntry {
+    {field} path : logbook の絶対 path
+    {field} label : logbook の label の写し
+    {field} 作った時刻 : 項を書いた時刻
+  }
+}
+
+IndexEntry "0..1" ..> "1" Logbook : path で引く
 @enduml

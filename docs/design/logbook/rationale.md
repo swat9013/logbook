@@ -9,10 +9,14 @@
 - 根拠 (O1): 保証を削った受け渡しは、届かなかったときに人の手作業へ戻り、体験 1 を失う。仕組みが簡素でも、目的を果たさない
 - 根拠 (P5): acknowledgement は読んだことだけを表す。読んだ実行が消えるか宛先が退くと、果たされていない依頼が誰の未読にも出ず、人が用件を運び直すことになる
 - 却下 (O1): 体験 2 を優先し、保証を経路ごとに選べるようにする案。理由: 経路ごとの受け渡しが残り、束ねた意味が無くなる
+- 根拠 (体験 3): agent-home で hc の子の session と受け渡すとき、agent-home の session は swat-skills を読み込んでおらず、logbook の script を plugin の path で直に指すことになった。pstack・Codex の agent も同じで、plugin に入った script は plugin を読み込む agent だけの道具になる
+- 根拠 (O2): 確かめと書き込みを呼び出し元へ分けると、呼び出しは 1 回で済むが、並んで書く書き手が同じ確かめを通り、同じ依頼に応える行が 2 つ並ぶ ([観測](observations/2026-12-16-transaction-sites-in-swat-skills.md))。体験 1 の保証が崩れる
+- 根拠 (P6)・(P7): (O2) の根拠と同じ。library の transaction を失うので、isolation と再試行の安全を CLI の側に持たせないと、使う側の仕組みが自分で持つことになる
+- 根拠 (P8): 体験 3 の根拠と同じ
 
 ## 設計規則
 
-- 根拠 (1)・(2): 相手へ流し込んだ本文は、届いたかを送った側から確かめられない。行を正本にすると、届いたかは acknowledgement の有無で決まる ([goal の設計 doc の観測](../goal/observations/2026-11-29-cross-session-delivery-issues.md))
+- 根拠 (1)・(2): 相手へ流し込んだ本文は、届いたかを送った側から確かめられない。行を正本にすると、届いたかは acknowledgement の有無で決まる (goal の設計 doc の観測 (swat-skills の `docs/design/goal/observations/2026-11-29-cross-session-delivery-issues.md`))
 - 根拠 (2): 合図は失われても行は残るので、合図の送り直しは同じ message を 2 つにしない。本文を記録に置き、相手へは参照か知らせだけを送る形は、Claim Check として定着している
 - 根拠 (9): 行が消えると、届いていない message を logbook から組み立て直せず、受け取らなかった本文に何が書いてあったかも確かめられない
 - 根拠 (7): agent が受け取った本文を打ち直すと、形が変わる ([観測](observations/2026-11-29-route-specific-delivery-defects.md))。書く者を送り手自身と script に限ると、本文は生成されたときの形のまま行になる。例外は script が写す書けない送り手の返答で、実行の記録を読む観測が伏せ字を掛けた形で行になる ([usecases.md](usecases.md) の (UC3-1))
@@ -21,14 +25,19 @@
 - 根拠 (12): 応える先を logbook が読めれば、応える行の無い依頼を logbook の操作で引ける。応える先の id を message に持つ形は、Correlation Identifier として定着している
 - 却下 (1)・(2): 受け渡しを経路ごとの仕組みのままにする案。理由: 届く保証を持つ経路が 1 つのまま残り、他の経路の欠陥を経路ごとに手当てすることになる ([観測](observations/2026-11-29-route-specific-delivery-defects.md))
 - 却下 (7): 行を読んだ agent が本文を file に写し、自分の行として先の logbook に書く案。理由: agent が file を持つ間に本文が変わっても、行からは分からない
-- 却下 (7): 先の logbook の受け手が、元の logbook の行を直接読む案。理由: 使う側の仕組みが自分の記録の file の中に置いた logbook は、その仕組みの操作からだけ読み書きする ([system.md](system.md) の (B38))
-- 却下 (11): acknowledgement を、依頼を果たし終えたときに書く案。理由: 届いたかの確かめが処理の長さに引きずられ、長い依頼のたびに合図の送り直し ([system.md](system.md) の (B15)) が起きる。acknowledgement を先に書いて二重の起動を防ぐ使い方 ([goal の設計 doc の system.md](../goal/system.md) の (B68)) も成り立たなくなる
+- 却下 (7): 先の logbook の受け手が、元の logbook の行を直接読む案。理由: 受け手が書き手でない logbook を読むことになり、読んだ印 (acknowledgement) を元の logbook に書けない。運んだことも先の logbook に残らない
+- 却下 (11): acknowledgement を、依頼を果たし終えたときに書く案。理由: 届いたかの確かめが処理の長さに引きずられ、長い依頼のたびに合図の送り直し ([system.md](system.md) の (B15)) が起きる。acknowledgement を先に書いて二重の起動を防ぐ使い方 (goal の設計 doc の system.md (swat-skills の `docs/design/goal/system.md`) の (B68)) も成り立たなくなる
 - 却下 (11): 起動し直した受け手が acknowledgement を書いた行をすべて読み直し、済んだかを成果に照らして決める案。理由: 済んだかが agent の判断に頼り、記録から決まらない
 - 却下 (11): 受け渡しの道具を既製のものに替える案。理由: 調べた道具は、表示した行を既読にするまでを持ち、果たされたかの印は観測した範囲に無い ([観測](observations/2026-11-29-agmsg-primary-sources.md))
-- 根拠 (11): 取り消しの行でも閉じるのは、待つ理由が送り手の側でも無くなるからである。送り手が閉じる手段を持たないと、使う側の仕組みが自分の記録で依頼を閉じ、依頼が開いているかの答えが logbook と食い違う ([goal の設計 doc の観測](../goal/observations/2026-12-06-pending-cards-without-exit.md))。依頼を出した側が取り消しを送る形は、messaging の規約に定着している (Language Server Protocol の `$/cancelRequest`、FIPA ACL の `cancel`)
+- 根拠 (11): 取り消しの行でも閉じるのは、待つ理由が送り手の側でも無くなるからである。送り手が閉じる手段を持たないと、使う側の仕組みが自分の記録で依頼を閉じ、依頼が開いているかの答えが logbook と食い違う (goal の設計 doc の観測 (swat-skills の `docs/design/goal/observations/2026-12-06-pending-cards-without-exit.md`))。依頼を出した側が取り消しを送る形は、messaging の規約に定着している (Language Server Protocol の `$/cancelRequest`、FIPA ACL の `cancel`)
 - 却下 (11): 取り消しを持たず、使う側の仕組みが自分の記録で依頼を閉じる案。理由: 応える行の無い依頼を logbook から組み立てる保証 ([usecases.md](usecases.md) の (G3)) が、取り消した依頼を開いたまま返す
 - 却下 (11): 送り手が、自分の依頼に応える行を書いて閉じる案。理由: 応える行は、依頼が果たされたか断られたことを表す。果たされないまま閉じた依頼と見分けられなくなる
 - 却下 (12): 応える先の id を header に置く案。理由: logbook は header の中身を読まない ([system.md](system.md) の (B39)) ので、応える行の無い依頼を logbook の操作で引けない
+- 根拠 (13): ほかの表を持つ file は、その表の規則を知らない CLI では安全に書けない。logbook の CLI がそうした file を拒むと、人宛ての対応待ちを横断して読む画面が使う側ごとの口を呼ぶことになる (dotfiles の `docs/adr/0033-goal-pending-mod-uses-goal-api.md`)。使う側の値を記録の行に置けば、file はすべて CLI で読める
+- 却下 (13): 使う側の表を残し、CLI が使う側の表を素通りして logbook の表だけを読み書きする案。理由: 使う側の規則 (終わった goal に書かない など) を通らない書き込みが CLI から入る
+- 根拠 (14): 確かめと書き込みが別の process の別の transaction だと、その間に別の書き手が書ける。書き手をまたぐ順序は保たれず ([usecases.md](usecases.md) の (G6))、後から「どちらが先か」を突き合わせられないので、確かめは書き込みと同じ transaction の中でしか成り立たない ([観測](observations/2026-12-16-transaction-sites-in-swat-skills.md))
+- 却下 (14): 使う側の仕組みが、CLI の呼び出しの前に自分で確かめる案。理由: 確かめと書き込みの間に別の process が書けるので、並んで書く書き手 (dashboard の HTTP の thread と人の画面の CLI など) が同じ確かめを通る
+- 却下 (14): 使う側の仕組みが、file の lock を自分で取ってから CLI を呼ぶ案。理由: lock の取り方を使う側ごとに書くことになり、lock を取らない呼び出し元が 1 つあれば崩れる
 - 照らして残した (2)・(11)・(12): 理由: 根拠に引いた Claim Check・Request-Reply・Correlation Identifier は、取りうる形に付いた名前で、どの形を採るかは述べない。採った形は本 repo の決定で、3 つ目の条件 (外すと規範を読まない model が破りうる) に当たる
 - 外した (3): 「行の宛先は 1 つにする」。理由: [usecases.md](usecases.md) の (UC1-1) と同じ決まりで、境界の外のアクター (送り手) に見える約束なのでユースケースの側を残す
 - 外した (4): 「acknowledgement の無い行を読んだ宛先は、その行に acknowledgement を書く」。理由: [usecases.md](usecases.md) の (UC2-2) と同じ決まりで、境界の外のアクターに見える約束なのでユースケースの側を残す
@@ -42,7 +51,7 @@
 - 根拠 (UC1-M1): 行を書き直すと、同じ message が 2 つになる
 - 根拠 (UC2-1): 合図が出なかった間に書かれた行は、起きたときに読まないと、次の行が書かれるまで読まれない
 - 根拠 (UC2-2): 読んだ行に acknowledgement が無いと、届いた行を送り手が届いていないと読み、合図を送り直し続ける
-- 根拠 (UC2-M1): 合図 1 つで起きた側が、読んでいない行まで受け取り済みにすると、読まれていない行が届いたと扱われる ([goal の設計 doc の観測](../goal/observations/2026-11-29-new-row-signal-wakes-waiting-session.md))
+- 根拠 (UC2-M1): 合図 1 つで起きた側が、読んでいない行まで受け取り済みにすると、読まれていない行が届いたと扱われる (goal の設計 doc の観測 (swat-skills の `docs/design/goal/observations/2026-11-29-new-row-signal-wakes-waiting-session.md`))
 - 根拠 (UC2-3): 配達は at-least-once で、合図は重ねて届きうる。受け手が行の id で見分ければ、重複は無害になる。この作りは Idempotent Receiver として定着している
 - 根拠 (UC2-4): 果たしたときも断るときも応える行があれば、応える行の無い依頼は、まだ誰も決着を付けていない依頼だけになる
 - 根拠 (UC2-5): 起動し直した実行は、前の実行の context を持たない。前の実行が読んで果たさなかった依頼は、acknowledgement があるので、acknowledgement の無い行を読む (UC2-1) では出てこない
@@ -63,11 +72,18 @@
 - 却下 (UC1-1): 1 行に複数の宛先を持たせる案。理由: 行 1 つに acknowledgement が宛先の数だけ要り、届いたかを 1 つの有無で言えなくなる
 - 却下 (UC1-1): 行に宛先を持たせず、購読した受け手が読む形 (Publish-Subscribe Channel) にする案。理由: 依頼は果たす役が 1 つ要り、購読した受け手の誰が果たすかが決まらない。届いたかも、1 つの acknowledgement の有無で言えなくなる
 - 根拠 (UC3-1): 送り手の返答は host の実行の記録に残るので、そこから写せば、agent の打ち直しを経ない
-- 根拠 (UC3-1): 写す返答は、実行の記録を読む観測が伏せ字を掛けたものにする (伏せる範囲は [transcript の観測の設計 doc](../transcript-observation/README.md) の設計規則 (23) と、[usecases.md](../transcript-observation/usecases.md) の (G6))。伏せ字が本文を変えるときは、逐語より、秘密を行に残さないことを取る
+- 根拠 (UC3-1): 写す返答は、実行の記録を読む観測が伏せ字を掛けたものにする (伏せる範囲は transcript の観測の設計 doc (swat-skills の `docs/design/transcript-observation/README.md`) の設計規則 (23) と、usecases.md (swat-skills の `docs/design/transcript-observation/usecases.md`) の (G6))。伏せ字が本文を変えるときは、逐語より、秘密を行に残さないことを取る
 - 却下 (UC3-1): 親が返り値を受けて行に写す案。理由: 親の打ち直しがそのまま残る
 - 却下 (UC3-1): 返答を伏せずに写す案。理由: 返答に載った秘密が logbook の行に残り、行を読む側へ広がる
 - 根拠 (UC4-1): 設計規則 (7) の根拠と同じ
 - 根拠 (G6): 書き込み先が書き手ごとに分かれているので、書き手をまたぐ全体の順序を言うには、時計か共有の連番が要る。またぐ順序が要る受け渡しは、返答の行が依頼の行の id を引くことで足りる
+- 根拠 (UC2-M5): 1 つの依頼に応える行が 2 つ並ぶと、依頼の送り手がどちらを採るかを決められず、使う側の仕組みが応える行を 1 つに決め打ちで読むと、片方が黙って消える ([観測](observations/2026-12-16-transaction-sites-in-swat-skills.md))
+- 根拠 (G8): CLI は 1 回の呼び出しで 1 つの transaction なので、process が出力を読む前に止まると、書けたかが分からない。書き直しが行を重ねず失敗もしなければ、呼び出し元は分からないときに書き直すだけで済む。呼び出し元が渡す鍵で重複を見分ける形は、Idempotency Key として定着している (HTTP の `Idempotency-Key` header の draft)
+- 根拠 (UC7-1)・(UC7-2)・(UC7-M1): 使う側の値が記録の行にあれば、logbook の file は CLI ですべて読め ((13))、状態は行を順に読み直して組み立てられる。行は書き換えないので、状態の移り変わりも行に残る
+- 根拠 (UC7-3): 記録の行は誰にも宛てていないので、受け手の読む一覧に出すと、受け手が読む必要の無い行を読み、acknowledgement を書くことになる
+- 根拠 (UC8-1)・(UC8-M1): 仕事が終わったことを logbook の中に残せば、横断して読む者が使う側の記録を知らずに、終わった仕事を外せる。終わった仕事への書き込みを CLI が拒めば、使う側の仕組みがそれぞれ確かめなくて済む
+- 根拠 (UC9-1): logbook の置き場は使う側の仕組みが決める ((B26)) ので、横断して読む者は置き場を知らない。置き場を一覧にした索引があれば、置き場の決め方を変えずに横断して引ける
+- 根拠 (UC9-M2): 項は logbook 1 冊ごとに独立しているので、壊れた項 1 つのために一覧を出さないと、ほかの仕事の対応待ちまで見えなくなる
 - 根拠 (G7): 調べた agent 向けの仕様に exactly-once を保証するものは無く、届く保証は、正本を記録に置く・受け手が acknowledgement を書く・受け手を冪等にする、の 3 つで作る
 - 却下 (G7): exactly-once を約束する案。理由: 約束を守る手段が無く、守れない約束を読む側が信じる
 - 移した (UC1-M3)・(UC4-M3): 「書いた行を書き換えない (設計規則 (5))」「元の行を書き換えない (設計規則 (5))」。理由: 複数のユースケースに効く約束なので共通の保証の (G4) へ移した
@@ -82,12 +98,14 @@
 - 却下 (B72): message queue・ticket と呼ぶ案。理由: message queue は読んだ行が消える仕組みを指し、ticket は知らせと返答を運ぶことを言わない
 - 却下 (B72): Message Channel・Message Store (Enterprise Integration Patterns の語) と呼ぶ案。理由: Message Channel は message を受け手へ運ぶ経路を指し、行が残って状態を決めることを言わない。Message Store は配達とは別に取っておく写しを指し、行そのものが正本であることを言わない
 - 却下 (B72): engagement book と呼ぶ案。理由: 予定を書く手帳を指す語として定着していて、持ち主 1 人が消して書き直すものを連想させる
+- 根拠 (B1): logbook の規則を守らせる場所が CLI だけになるので、CLI の契約と、CLI が持つ索引も境界の内側に入る
+- 根拠 (B108): 体験 3 の根拠と同じ。plugin を前提にすると、plugin を読み込まない agent が使えない
 - 根拠 (B1)・(B3): 何を message にするかは使う側の仕組みの約束で、logbook が決めると、使う側を足すたびに logbook を直すことになる
 - 根拠 (B31): 人に宛てた行を人に見せ、人の言葉を受ける画面と経路は、logbook を使う側の仕組みが置き、その規則は [worklist の設計 doc](../worklist/README.md) が持つ
 - 根拠 (B32): 人に代わって行を書く役 (worklist handler) は、書いた行に acknowledgement が付いたかを人に表示するので、届いたかを確かめる操作を使う。これは送り手の操作である
 - 根拠 (B32): 人の言葉を運ぶ行も、受け手が逐語で使い、届いたかを確かめる行で、設計規則 (1) の性質を持つ
 - 根拠 (B33): 受け手は、行を id で見分けて処理し、読んだ行に acknowledgement を書く ([usecases.md](usecases.md) の (UC2-2)・(UC2-3))。人はこの操作を自分では行わない ((B31)) ので、人に宛てた行は、人に代わって行を読む役が受ける。その役は既に人の代わりの送り手で ((B32))、受け手の側にも置くと、人との受け渡しが両方向とも同じ保証に載る
-- 根拠 (B33): agent が人に頼む作業は、読まれたかと果たされたかを送り手が確かめる行で、設計規則 (1) の性質を持つ。session の画面に示しただけの依頼は、画面が流れると人から見えなくなる ([goal の設計 doc の観測](../goal/observations/2026-12-02-human-requests-scroll-away.md))
+- 根拠 (B33): agent が人に頼む作業は、読まれたかと果たされたかを送り手が確かめる行で、設計規則 (1) の性質を持つ。session の画面に示しただけの依頼は、画面が流れると人から見えなくなる (goal の設計 doc の観測 (swat-skills の `docs/design/goal/observations/2026-12-02-human-requests-scroll-away.md`))
 - 却下 (B33): 人に宛てた行を logbook に載せず、使う側の記録に別の待ち行列として持つ案。理由: 確かめたかと応えたかの印を、使う側の設計 doc に書き直すことになる
 - 根拠 (B4): 本文の形は使う側ごとに違う。logbook が検査すると、形を足すたびに logbook を直すことになり、検査を通った本文かどうかの線が、読む側の入口から離れる
 - 根拠 (B39): (B4) の根拠と同じ。header の欄は使う側ごとに違う
@@ -100,13 +118,25 @@
 
 ## 相手ごとの接続
 
-- 根拠 (B5): 書式は plugin が決め、書き手も読み手も plugin だけなので、取り替えが起きない
+- 根拠 (B5): 書式は binary が決め、書き手も読み手も binary の CLI だけなので、取り替えが起きない
 - 根拠 (B6): 合図の経路は host の機能の変化を受ける。logbook の外に置けば、経路が変わっても行と acknowledgement の約束は変わらない
 - 根拠 (B7): 合図の経路は、受け手が session か subagent かで変わり、どれが使えるかを知るのは使う側である
-- 根拠 (B8)・(B9): 書式と経路は plugin が決め、取り替えが起きない
-- 根拠 (B10): 記録は local の file で足り、利用者の機械に常駐の process を置かずに済む
+- 根拠 (B8)・(B9): 書式は binary が決め、経路は使う側が決め、取り替えが起きない
+- 根拠 (B10): 記録は local の file で足り、利用者の機械に常駐の process を置かずに済む。規約を binary に埋め込めば、規約と、規約を守らせる CLI の版が 1 つの成果物に揃う (claude-dispatcher の `docs/adr/0003-go-binary-with-embedded-contract.md` と同じ発想)
+- 根拠 (B75): 人が決めた (2026-12-16)。単一の binary は、呼び出し元の言語・runtime を問わずに同じ規則を守らせる。Go は claude-dispatcher と同じ配り方 (release と `go install`) を取れる
+- 根拠 (B76): library として読み込む口があると、呼び出し元が CLI の transaction の外で確かめと書き込みを組み、設計規則 (14) を破れる。Python 版の goal の記録がその形だった ([観測](observations/2026-12-16-transaction-sites-in-swat-skills.md))
+- 根拠 (B77): subcommand・JSON・exit code は、shell・Python・JavaScript (herdr の mod) のどれからも同じに読める
+- 根拠 (B78): 使い方の文書が binary の外 (plugin の skill) にあると、文書と CLI の版が割れる。`logbook guide` なら、plugin を読み込まない agent も同じ文書を読める
+- 根拠 (B79): 人が決めた (2026-12-16)。理由は 3 つ: Python の script から呼べない、`watch` の流し続ける出力が MCP の要求と応答の形に合わない、swat-skills の規範 (`.claude/rules/plugin-self-contained.md`) が常時 context に載る MCP を避ける
+- 根拠 (B80)・(B81): cgo が要らなければ、OS と arch ごとの binary を 1 台の機械で作れ、利用者に C の toolchain を求めない (`modernc.org/sqlite`)
+- 根拠 (B82): 使う側の仕組み (swat-skills の skill・herdr の mod) が、自分の前提にする契約の版を起動したときに確かめられる
+- 根拠 (B83): 人が決めた (2026-12-16)。独立させる目的が swat-skills を読み込まない agent に使わせることなので、host の PATH に binary を 1 つ入れることは避けられない。skill が別に取りに行くと、同じ file を 2 つの版の binary が読み書きしうる
+- 却下 (B75): Python の package (`uv tool install`) にする案。理由: 利用者に uv と Python を求め、herdr の mod など Python を持たない呼び出し元にも runtime を入れさせる
+- 却下 (B79): MCP server にする案。理由: 上の根拠 (B79) のとおり
+- 却下 (B10): 既製の道具 (agmsg・mcp_agent_mail_rust・Claude Code の SendMessage と agent teams) に乗り換える案。理由: 2026-12-16 時点の一次ソースで、依頼が閉じるまでを扱う部分 (`wait-ack`・`open-requests`・`cancel`・`unhandled`) を持つものは無かった。人が乗り換えないと決めた
+- 却下 (B83): skill が実行時に release の binary を取りに行く案。理由: network が要り、plugin の data dir に 2 つ目の binary が置かれ、PATH の binary と版が割れうる
 - 根拠 (B11): A2A ([観測](observations/2026-11-29-a2a-specification.md)) は agent を network の endpoint として公開する前提で、local の session と subagent は endpoint を持たない。載せるには session ごとに常駐の server が要る
-- 却下 (B11): A2A を wire protocol として採る案。理由: 利用者の機械に常駐の process を置くことになり、goal の設計 doc が退けた構成 ([goal の決定 0003](../goal/decision/0003-record-rows-as-source-and-dashboard.md)) が戻る
+- 却下 (B11): A2A を wire protocol として採る案。理由: 利用者の機械に常駐の process を置くことになり、goal の設計 doc が退けた構成 (goal の決定 0003 (swat-skills の `docs/design/goal/decision/0003-record-rows-as-source-and-dashboard.md`)) が戻る
 - 却下 (B10): 既製の session 間 messaging の道具 (agmsg) を vendor する案。理由: 送り手が届いたかを問う専用の口と、送信の冪等を持たず ([観測](observations/2026-11-29-agmsg-primary-sources.md))、足りない保証を外に足すことになる。導入先が plugin の外で、上流の更新を追う費用も増える
 - 外した (B12): 「用語と保証の水準は、A2A と Enterprise Integration Patterns の語に合わせる」。理由: system.md の項目 (境界の引き方・相手ごとの接続・状態と遷移) に当たらず、ほかに当たる項目も無い (用語は `GLOSSARY.md` が項を持つ。保証の水準は [usecases.md](usecases.md) の (G7) が持つ)
 
@@ -133,13 +163,20 @@
 - 移した (B21): 「配達の水準は at-least-once にする」。理由: system.md の規則の定義に当たらず、複数のユースケースに効く外から見える約束なので共通の保証の [usecases.md](usecases.md) の (G7) へ移した
 - 移した (B53)・(B54)・(B56)・(B57): 「人の言葉を受ける画面は、人に宛てた行を人に表示する」「(B56) で読んだとする行に限り acknowledgement を書く」「読んだとするのは、人が確かめたか応えたと画面で操作したとき」「表示することは、読むことにも処理することにも数えない」。理由: 人の画面向けの規則で、logbook は何を message にするかを決めない側 ((B3)・(B36)・(B74)) に留める。[worklist の system.md](../worklist/system.md) の (B17)〜(B19) へ移した ((B54)・(B56) は worklist の (B18) にまとめた)
 - 照らして残した (B15): 理由: 送り手が合図を送り直す条件は、合図の経路と送り手の接続の決め事 (相手ごとの接続) に当たる
+- 根拠 (B84): 受け手の process は、acknowledgement を書いた後に止まりうる。起動し直した受け手が同じ行にもう一度書いて失敗すると、受け手は書けた行と書けなかった行を見分ける処理を持つことになる。Python 版は重ねた `ack` を拒んでいた ([観測](observations/2026-12-16-transaction-sites-in-swat-skills.md))
+- 却下 (B84): 重ねた `ack` を拒み続け、呼び出し元が先に `unread` で確かめる案。理由: 確かめと書き込みが別の transaction になり、設計規則 (14) の形を呼び出し元に戻す
+- 根拠 (B85)・(B86): message の行は書き手が書いた事実で、同じ事実を 2 行にすると受け手が 2 回処理しうる ([usecases.md](usecases.md) の (UC2-3))。書き手が渡す鍵で見分ければ、CLI は事実が同じかを中身を読まずに決められる
+- 根拠 (B87): 同じ鍵で違う中身を書くのは、呼び出し元が鍵を使い回した誤りで、黙って既にある行を返すと、書いたつもりの中身が行に無い
+- 却下 (B85): 鍵を持たず、CLI が本文と header の一致で重複を見分ける案。理由: 同じ本文の知らせを 2 回送ることが正しい場面 (同じ合図の言葉を日を変えて送る) と見分けられない
+- 根拠 (B88): 自分に宛てた message は、書いた書き手が読んだ行である。Python 版の goal の記録は、自分宛ての知らせごとに acknowledgement を別に書き足していた ([観測](observations/2026-12-16-transaction-sites-in-swat-skills.md))。CLI が同じ transaction で書けば、書き足しの忘れと、書き足す前に止まった行が無くなる
+- 却下 (B88): 返答はどれも acknowledgement を兼ねる、と読み替える案。理由: 宛先が退いた行の扱い手は acknowledgement を書かずに応える行を書く ([usecases.md](usecases.md) の (UC5-M1))。人の direct message への返事も、acknowledgement の前に応える行を書く順に依っている ([観測](observations/2026-12-16-transaction-sites-in-swat-skills.md))
 
 ## 行の書き手
 
 - 根拠 (B24): 外部の文を読む役は、読んだ文に従って書き込みうるので、書き込みの手段を持たせない
 - 却下 (B24): 読み取り専用の送り手に書き込みの手段を足す案。理由: 外部の文を読む役に書き込みの手段を持たせない規範を崩す
 - 外した (B22): 「受け取った本文を、agent が打ち直して行にしない」。理由: [usecases.md](usecases.md) の (G5) と同じ決まりで、境界の外のアクターに見える約束なのでユースケースの側を残す
-- 外した (B23): 「logbook に書けない送り手 (読み取り専用の subagent など) の返答は、script が送り手の実行の記録から最後の返答を写して行にする。写すのは、実行の記録を読む観測が伏せる処理が知る形の文字列を伏せた返答 (範囲は [transcript の観測の設計 doc](../transcript-observation/README.md) の設計規則 (23) と、[usecases.md](../transcript-observation/usecases.md) の (G6)) で、script は伏せ字に手を加えない」。理由: [usecases.md](usecases.md) の (UC3-1) と同じ決まりで、境界の外のアクター (送り手の出力を写す script) に見える約束なのでユースケースの側を残す
+- 外した (B23): 「logbook に書けない送り手 (読み取り専用の subagent など) の返答は、script が送り手の実行の記録から最後の返答を写して行にする。写すのは、実行の記録を読む観測が伏せる処理が知る形の文字列を伏せた返答 (範囲は transcript の観測の設計 doc (swat-skills の `docs/design/transcript-observation/README.md`) の設計規則 (23) と、usecases.md (swat-skills の `docs/design/transcript-observation/usecases.md`) の (G6)) で、script は伏せ字に手を加えない」。理由: [usecases.md](usecases.md) の (UC3-1) と同じ決まりで、境界の外のアクター (送り手の出力を写す script) に見える約束なのでユースケースの側を残す
 - 外した (B49): 「別の logbook の行の本文を運ぶときは、script が元の行の本文を写して、先の logbook の行にする」。理由: [usecases.md](usecases.md) の (UC4-1) と同じ決まりで、境界の外のアクターに見える約束なのでユースケースの側を残す
 - 移した (B34): 「人の言葉を受ける画面は、人が入力した言葉を逐語で行の本文にする」。理由: 人の画面向けの規則で、logbook は何を message にするかを決めない側 ((B74)) に留める。[worklist の system.md](../worklist/system.md) の (B20) へ移した
 - 外した (B50): 「運びを頼んだ役は、script を自分の書き込みの手段として起動し、(B49) で写した行を自分の書き込み先に書く」。理由: [usecases.md](usecases.md) の (UC4-2) と同じ決まりで、境界の外のアクターに見える約束なのでユースケースの側を残す
@@ -151,13 +188,23 @@
 - 根拠 (B70): 基準は、書き手と終わりを共有するかだけで決まる。大きさを基準に入れると、数分で終わるレビューの実行と、数日続く goal を別に扱うことになる
 - 却下 (B70): 大きさ (かかる時間・行の数) で切る案。理由: 数分で終わるレビューの実行も、数日続く goal も、書き手と終わりを共有する点で同じに扱える
 - 根拠 (B71): 書き込み先 (database file の表) の名前が仕組みの名前と同じなら、file を直接読む人が、表と仕組みを結び付けられる
-- 却下 (B71): 仕組みの旧称の `mailbox_<書き手>` を残す案。理由: 残す利点は、旧称で作った file を読めることだけである。logbook を実行 1 回ごとに作る仕組みには、読み続ける旧い file が無い。goal の記録は、形の版 ([goal の設計 doc](../goal/system.md) の (B32)) が違う file を読まないので (同 (B62))、goal の記録の形の版を上げた後は、その利点が無い
+- 却下 (B71): 仕組みの旧称の `mailbox_<書き手>` を残す案。理由: 残す利点は、旧称で作った file を読めることだけである。logbook を実行 1 回ごとに作る仕組みには、読み続ける旧い file が無い。goal の記録は、形の版 (goal の設計 doc (swat-skills の `docs/design/goal/system.md`) の (B32)) が違う file を読まないので (同 (B62))、goal の記録の形の版を上げた後は、その利点が無い
 - 却下 (B71): 開いたときに、旧称の書き込み先を持つ file を書き換える案。理由: 読むだけの操作が file を書き換えることになり、古い版で動いている process は、書き換わった file を読めなくなる
 - 根拠 (B26)・(B27): 寿命は、logbook が受け持つ仕事が終わるときに決まり、それを知るのは使う側である
 - 根拠 (B29): 対象 repo に無視の設定を求めずに済ませるためである
 - 根拠 (B30): database file は、行ごとの追記と、条件を付けた読み出しを、書き手が複数でも壊さずに行える
-- 根拠 (B38): 使う側の仕組みは、行を書く前に自分の規則 (誰が何を書けるか) を確かめる。logbook の操作から直に書けると、その確かめを通らない行が入る
-- 却下 (B38): 直に書かないことを、手順の文で守らせる案。理由: 文を読み落とした agent が書いた行は、書いた行を消さない規則 (設計規則 (9)) のために記録に残り続ける
+- 外した (B38): 「使う側の仕組みが自分の記録の file の中に置いた logbook は、その仕組みの操作からだけ読み書きする」。理由: 使う側の仕組みが file の中に自分の表を置かなくなり (設計規則 (13))、その仕組みの規則の確かめは、CLI の条件 ((B103)・(B106)) と、記録の行から組み立てた状態に移った。使う側の規則のうち CLI が持たないもの (goal の状態の遷移など) は、使う側の仕組みが CLI を呼ぶ前に確かめる。そこで破れうる競合は使う側の書き込み先の中に閉じ、書き手をまたぐ競合は CLI の条件で止める
+- 根拠 (B89)・(B90): 設計規則 (13) の根拠と同じ
+- 根拠 (B91): 索引に載せる手順を使う側の仕組みに任せると、載せ忘れた logbook の対応待ちが人に見えない。`create` が載せれば、使う側は何もしなくてよい
+- 根拠 (B92): 置き場は claude-dispatcher の `docs/adr/0004-xdg-paths-and-settings-left-to-user.md` と同じく XDG の state に置き、macOS でも揃える。`XDG_STATE_HOME` で移せ、test は一時の dir を渡せる
+- 根拠 (B93): 並んで `create` する process が、同じ file を書き換えずに済む。項の file の名前は logbook の絶対 path から決まるので、同じ logbook を 2 度載せても項は 1 つになる
+- 根拠 (B94): 行を写すと、logbook と索引の 2 か所に同じ事実が載り、片方だけが変わる。索引は「どこにあるか」だけを持てば、写しが古くなることが無い
+- 根拠 (B95): 閉じた logbook の対応待ちは、使う側の仕組みが採らない。file が無い logbook は読めない
+- 根拠 (B96): 使う側の仕組みが logbook の file を消す ((B26)) とき、索引の項を消す手順を使う側に求めないで済む。項は path だけを持つので、消しても失う事実が無い
+- 却下 (B96): 読む操作は項を消さず、`unregister` の subcommand を足す案。理由: file を消す使う側の仕組みが、項を消す手順も持つことになり、消し忘れた項が一覧の読み直しのたびに読めない file として残る
+- 根拠 (B97): 使う側の仕組みが自分で file を作った logbook (別の道具で写した file など) も、横断して読む者に見せられる
+- 却下 (B91): 索引を持たず、横断して読む者が決まった dir の下を探す案。理由: 置き場を使う側の仕組みが決める ((B26)) ことと食い違い、決まった dir の外に置いた logbook が見えない
+- 却下 (B91): 1 つの SQLite の file に全部の logbook の項を置く案。理由: 項ごとの file で足り、並んで書く process が 1 つの file の lock を取り合う
 - 却下 (B28): 全部の作業で 1 つの logbook を共有する案。理由: goal の設計 doc が、全部の goal を 1 つの database file に置く案を退けた理由 (並行する書き手が同じ file に書く) がそのまま当たる
 
 ## message の形
@@ -172,6 +219,10 @@
 - 移した (B60)〜(B66): 人に見せる受け手に宛てた本文を markdown として読ませる規則。理由: 人に見せる表現の規則で、logbook は何を message にするかを決めない側 ((B36)・(B74)) に留める。[worklist の system.md](../worklist/system.md) の (B40)〜(B45)・(B24) へ移した ((B65) は worklist handler の規則として worklist の (B24) へ移した)
 - 外した却下 (B60): 「機械が読む本文にも markdown を求める案」の却下。理由: worklist は人に宛てた行だけを扱い、機械が読む本文の形を決める行がどちらの設計 doc にも無くなったので、退ける対象が無い
 - 照らして残した (B35): 理由: 根拠に引いた Message Header は取りうる形に付いた名前で、header を持つと決めたのは本 repo の決定である
+- 根拠 (B98)〜(B101): 使う側の仕組みの状態の行 (goal の状態・契約・証拠) は、誰かが読んで処理する依頼でも知らせでもない。宛先を持つ message にすると、宛先の未読に出て ((B102) の根拠)、読んだ印を書き足すことになる ([観測](observations/2026-12-16-transaction-sites-in-swat-skills.md))
+- 根拠 (B102): (UC7-3) の根拠と同じ
+- 却下 (B98): 状態の行を、書き手が自分に宛てた知らせにし、自分宛ての行は acknowledgement を付けて生まれるとする案。理由: 状態の行が message の数と依頼の決着の読み (応える行・取り消しの行の対象) に混ざり、使う側の仕組みが状態の行を除く処理をどの読みにも持つことになる。自分宛ての message の扱い ((B88)) は残すが、状態の行には使わない
+- 却下 (B98): 閉じる行を記録の行の header の欄で表す案。理由: logbook は header の中身を読まない ((B39))。閉じたかを CLI が読むには、行の種類で表すことになる
 
 ## 依頼の決着と宛先が退いた行
 
@@ -183,6 +234,9 @@
 - 却下 (B68): 取り消しの行が付いた依頼に、応える行を書けなくする案。理由: 果たした事実が記録から落ちる
 - 根拠 (B69): 取り消した後の応えを受け取る意味があるかは、依頼の中身で決まり、それを知るのは使う側の仕組みである
 - 移した (B55): 「人の言葉を受ける画面は、人が依頼に応えたときに、その依頼に応える行を、依頼の送り手に宛てて書く」。理由: 人の画面向けの規則で、logbook は何を message にするかを決めない側 ((B74)) に留める。[worklist の system.md](../worklist/system.md) の (B21) へ移した
+- 根拠 (B103): 1 つの依頼に応える行を 1 つまでにするかは、使う側の仕組みが決める。worklist の問いは 2 つ目の答えを行として残し、人に宛てた依頼は 1 つまでにする ([worklist の system.md](../worklist/system.md))。条件を選べる形にすれば、両方を同じ subcommand で書ける
+- 根拠 (B104): 設計規則 (14) の根拠と同じ
+- 却下 (B103): 応える行を常に 1 つまでにする案。理由: 宛先が退いた行の扱い手と元の宛先が両方応えうる場面や、取り消しの後の応え ((B68)) を、使う側の仕組みが行として残したい場面で書けなくなる
 - 照らして残した (B44): 理由: 受け手が同じ実行で行を読み直さないことは、合図の経路と受け手の接続の決め事 (相手ごとの接続) に当たる
 - 外した (B41): 「依頼を受けた受け手は、依頼を果たしたときに、その依頼に応える行を書く」。理由: [usecases.md](usecases.md) の (UC2-4) と同じ決まりで、境界の外のアクターに見える約束なのでユースケースの側を残す
 - 外した (B42): 「依頼を受けた受け手は、依頼を断るときに、その依頼に応える行を書く」。理由: [usecases.md](usecases.md) の (UC2-4) と同じ決まりで、境界の外のアクターに見える約束なのでユースケースの側を残す
@@ -190,3 +244,38 @@
 - 外した (B45): 「宛先が退いた行のうち、acknowledgement も応える行も無い行と、応える行の無い依頼は、扱い手が読む」。理由: [usecases.md](usecases.md) の (UC5-1) と同じ決まりで、境界の外のアクターに見える約束なのでユースケースの側を残す
 - 外した (B46): 「扱い手は、宛先が退いた行に acknowledgement を書かない」。理由: [usecases.md](usecases.md) の (UC5-M1) と同じ決まりで、境界の外のアクターに見える約束なのでユースケースの側を残す
 - 外した (B47): 「扱い手は、扱った行に応える行を、その行の送り手に宛てて書く」。理由: [usecases.md](usecases.md) の (UC5-2) と同じ決まりで、境界の外のアクターに見える約束なのでユースケースの側を残す
+
+## logbook の終わり
+
+- 根拠 (B105): 仕事が終わったかを知るのは使う側の仕組みで ((B26))、閉じる行を書く時を決めるのも使う側である。閉じる行が無いと、横断して読む者は終わった仕事の対応待ちを出し続ける (dotfiles の `docs/adr/0034-goal-pending-in-right-sidebar.md` は、session ごとの登録を使う側の終わりで消していた)
+- 根拠 (B106): 閉じた仕事への書き込みは、使う側の仕組みが採らない行になる。CLI が拒めば、行を書いた側がすぐに知る
+- 根拠 (B107): 閉じる行も行の 1 つで、1 つの書き込み先に書く役は 1 つ ([usecases.md](usecases.md) の (G2))
+- 却下 (B105): 閉じずに、logbook の file を消すことで終わりを表す案。理由: 行を消さない規則 (設計規則 (9)) と食い違い、終わった仕事の行を後から読めない
+- 却下 (B106): 閉じた後も acknowledgement だけは書ける案。理由: 閉じた仕事の行を読む受け手は居ない。例外を置くと、閉じたかの確かめが行の種類ごとに分かれる
+
+## CLI の契約
+
+- 根拠 (L1)〜(L4): 呼び出し元は shell・Python・JavaScript で、stdout の JSON と exit code はどれからも同じに読める。exit 1 の理由を符号で返せば、呼び出し元は日本語の文を解かずに分岐できる (claude-dispatcher の `docs/adr/0013-japanese-output-and-language-neutral-machine-values.md` と同じ分け方)
+- 根拠 (L5): 本文を引数に載せると shell の quote で文が変わる。Python 版から受け継いだ規則
+- 根拠 (L11): 契約の版を上げるのは、呼び出し元が壊れる変更だけにする。鍵を足すだけで上げると、呼び出し元が版の確かめで止まる回数だけが増える
+- 根拠 (L12): 人が決めた (2026-12-16)。Python 版との互換を持たない。互換を持つと、記録の行と閉じる行の無い file・使う側の表を持つ file を読む分岐が CLI に残る
+- 根拠 (L15): (B85)〜(B87) の根拠と同じ
+- 根拠 (L20): handler の書き込み先の名前を logbook の中に残せば、横断して読む handler が logbook ごとに名前を引ける ([worklist の system.md](../worklist/system.md) の (B64)・(B65))
+- 根拠 (L24)〜(L27): 今の使い方の文書 (swat-skills の skill の本文) は、Claude Code の skill の機能 (`${CLAUDE_SKILL_DIR}`) を前提にする。binary に埋め込む文書は、どの agent も読むので、host の機能を前提にしない
+- 根拠 (L13)・(L28)・(L31): 名前を付けた後に項を書けば、項が指す file は書いた時点で必ずある。索引を読む操作が file の無い項を消す ((L19)) のと、作っている途中の `create` が競わない。名前の付け直しと項の書き込みの間で止まった `create` は、(L29) の書き直しで項を書く
+- 根拠 (L29): `create` も書けたかが分からないまま終わりうる。`worklist create` は logbook と handler の記録の行を一時の file の中で作り終えてから名前を付けるので、置き場にあるのは作り終えた file だけで、同じ引数の書き直しは既にある file を確かめるだけで済む
+- 根拠 (L32)・(L33): goal の dashboard のように読む process と書く process が並ぶと、rollback journal では読む間に書けない。lock を待つ時間を決めずに失敗させると、呼び出し元が lock の失敗と規則の違反を見分けられない
+- 根拠 (L30): 閉じた logbook の行に acknowledgement は付かない ((B106))。時間切れまで待たせると、呼び出し元は閉じたことを知るまで止まる
+- 根拠 (L34): 番号は書き手ごとの表で振られ ((G6))、1 つの ref では書き手をまたぐ続きを表せない
+- 根拠 (L35)・(L36): notification も人に確かめてもらう行で、handler が acknowledgement を書く (worklist の (B18))。handler が `logbook worklist` だけを呼ぶ ((B67)) なら、notification を出す口と acknowledgement を書く口も worklist に要る
+- 根拠 (L37): `answer` は 2 つ目の答えを行として残す (worklist の invariant) ので、条件では重複を止められず、鍵で止める
+- 根拠 (L21): 行の JSON の `id` は整数で、Python 版の item の `id` は最初の行の ref (文字列) だった。同じ名前で型が違うと取り違えるので `first_ref` にする
+- 却下 (L1): 成功の出力を人向けの文にし、`--json` を付けたときだけ JSON にする案。理由: 呼び出し元の多くが機械で、付け忘れた呼び出しが文を解くことになる
+
+## swat-skills から移る道
+
+- 根拠 (M1)〜(M3): 人が決めた (2026-12-16)。後方互換は不要とし、変換を作らない。進行中の goal は切り替えの前に終える
+- 根拠 (M4): (B83) の根拠と同じ。swat-skills の規範は、host に入れるしかない道具を前提にする skill に、起動したときの有無の確かめと導入の案内を求める
+- 根拠 (M5)・(M6): goal の記録の script は logbook と worklist を library として読むので、2 だけを先に出すと goal の記録の script が起動しない。mod は横断の口だけを呼ぶので、goal の記録が worklist の記録の行を持つ前は goal の対応待ちを出せない
+- 根拠 (M15)〜(M26): 書き込みの箇所ごとの当てはめは [観測](observations/2026-12-16-transaction-sites-in-swat-skills.md) が数えた分類 (1 行の追記で済む・冪等にすれば済む・条件が要る) に従う
+- 却下 (M2): 版 5 の goal の記録を写す変換を作る案。理由: 人が後方互換は不要と決めた。変換は 1 回しか走らず、test と保守の費用に見合わない
