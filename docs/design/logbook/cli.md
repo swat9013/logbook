@@ -8,7 +8,7 @@
 - (L2) JSON の鍵は英小文字と `_` にする。人に見せる文 (stderr の理由・`guide`) は日本語にする
 - (L3) exit code は 0 = 成功、1 = logbook の規則に反する操作か読めない file、2 = 引数の誤り、3 = 待つ操作の時間切れ、の 4 つだけにする
 - (L4) exit 1 のとき、stderr の最後の行に `{"error": <理由の符号>, "message": <日本語の理由>}` の JSON を出す。理由の符号の一覧は下の「理由の符号」
-- (L5) 本文は `--file <path>` で渡す。引数で本文を受けない
+- (L5) 本文は `--file <path>` で渡す。引数で本文を受けない。`--file`・`--header-file`・`--question-file` の file が無いか UTF-8 で読めなければ、引数の誤りとして exit 2 にする
 - (L6) header は `--header-file <path>` で JSON の object を渡す。NaN・Infinity を含む JSON は拒む
 - (L7) 行の番号 (ref) は `<書き手>:<書き込み先の中の番号>` の文字列にする
 - (L8) 書き手の名前は `[a-z][a-z0-9_]*` にする
@@ -47,7 +47,7 @@
 
 | subcommand | 引数 | 成功の stdout | 拒む条件 (exit 1) |
 |---|---|---|---|
-| `guide [<topic>]` | topic は `logbook`・`worklist`。省くと目次 | 使う側が読む markdown (JSON でない。(L1) の例外) | 無い topic |
+| `guide [<topic>]` | topic は `logbook`・`worklist`。省くと目次 | 使う側が読む markdown (JSON でない。(L1) の例外) | – (無い topic は引数の誤りで exit 2) |
 | `version` | – | `{"version": <binary の版>, "contract": <契約の版>}` | – |
 | `create <db>` | `--writer <書き手>` を 1 つ以上・`[--label <文>]` | `{"path": <絶対 path>, "writers": [...], "created": <新しく作ったか>}` | 違う書き手か label の file が既にある・書き手の名前の形 |
 | `add-writer <db>` | `--writer <書き手>` を 1 つ以上 | `{"writers": [...]}` | 既にある書き手・閉じた logbook |
@@ -57,7 +57,7 @@
 | `cancel <db> <ref>` | `--from`・`--file` (理由)・`[--key]` | `{"ref": ..., "created": ...}` | 自分の依頼でない・応える行か取り消しの行が既にある・理由が空・閉じた logbook |
 | `ack <db> <ref>...` | `--reader` | `{"acked": [<新しく付けた ref>], "already": [<既に付いていた ref>]}` | 読み手に宛てた行でない・閉じた logbook |
 | `close <db>` | `--by <書き手>`・`[--file <理由>]` | `{"ref": ..., "created": <新しく閉じたか>}` | 書き手が無い |
-| `rows <db>` | `[--writer <書き手>]`・`[--kind <種類>]`・`[--after <書き手>:<番号>]` (書き手ごとに 1 つまで、繰り返せる) | `{"rows": [<行の JSON>], "cursor": {<書き手>: <出した最後の番号>}, "closed": <閉じたか>}` | 読めない file・同じ書き手の `--after` が 2 つ |
+| `rows <db>` | `[--writer <書き手>]`・`[--kind <種類>]`・`[--after <書き手>:<番号>]` (書き手ごとに 1 つまで、繰り返せる) | `{"rows": [<行の JSON>], "cursor": {<書き手>: <出した最後の番号>}, "closed": <閉じたか>}` | 読めない file (同じ書き手の `--after` が 2 つは引数の誤りで exit 2) |
 | `unread <db>` | `--reader` | `{"rows": [...]}` (読み手に宛てた、acknowledgement の無い message) | 読み手が無い |
 | `open-requests <db>` | `--to` | `{"rows": [...]}` (応える行も取り消しの行も無い依頼) | 宛先が無い |
 | `unhandled <db>` | `--to` | `{"rows": [...]}` (acknowledgement も応える行も無い message と、応える行の無い依頼) | 宛先が無い |
@@ -67,7 +67,8 @@
 
 - (L13) `create` は、一時の file に書き込み先と、行の書き換えと削除を拒む trigger を作り終えてから、置き場に file が無いときだけ一時の file にその名前を付ける。作りかけの file を置き場に残さない
 - (L28) `create` は、置き場に名前を付けた後に索引の項を書く。索引の項は、指す file が置き場にある間にだけ書かれる
-- (L29) `create` は、置き場に同じ書き手の並びと label の logbook が既にあれば、作らずに索引の項を書き直し、`created: false` で成功にする。書き手か label が違えば `exists` で拒む (書けたかが分からないまま終わった `create` を書き直せる)
+- (L29) `create` は、置き場に同じ書き手の並びと label の logbook が既にあれば、作らずに索引の項を書き直し、`created: false` で成功にする。書き手か label が違えば `exists` で拒む (書けたかが分からないまま終わった `create` を書き直せる)。label は登録の索引の項と比べ、項が無ければ比べない
+- (L39) label は logbook の file に置かず ((B89))、登録の索引の項にだけ持つ。`worklist pending` の `label` も索引の項から引き、項が無ければ null
 - (L31) 索引の項の file 名は、logbook の絶対 path (symlink を解いた形) の SHA-256 の 16 進に `.json` を付けたものにする。項は一時の file に書いてから名前を付ける
 - (L32) `create` は、logbook の file を WAL の journal mode にする
 - (L33) どの subcommand も、SQLite の lock を 5 秒まで待つ (busy_timeout)。待っても取れなければ、書かずに `busy` で exit 1 にする。呼び出し元は、同じ鍵で書き直せる

@@ -430,7 +430,7 @@ func (s *snap) currentItem(items []*item, form, ref string) (*item, error) {
 	}
 	for _, it := range items {
 		for _, r := range it.chain {
-			if r.ref() == ref {
+			if it.form == form && r.ref() == ref {
 				return nil, fail("not_current_row", "%s は work item の今の行でない (今の行は %s)", ref, it.current.ref())
 			}
 		}
