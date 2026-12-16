@@ -97,7 +97,7 @@ worklist は [logbook の設計 doc](../logbook/README.md) の上に立つ。wor
 1. 人が会話で `Q1` に答える。`A` は会話の答えを採る ([usecases.md](usecases.md) の (UC1-4))
 2. `A` が、会話で答えを受けたことを理由の本文にした取り消しの行を、`Q1` に書く ([system.md](system.md) の (B52)、logbook の (UC6-1))
 3. worklist handler は、取り消しの行が付いた `Q1` を、答えを待つものとして出さない ([system.md](system.md) の (B23))
-4. 行き違いに、人が worklist handler で `Q1` に答え、答え `A2` が書かれる (logbook の (B68))。`A` は `A2` を `Q1` への答えとして採らない ([system.md](system.md) の (B53))
+4. 行き違いに、人が worklist handler で `Q1` に答えると、CLI が `already_canceled` で拒み、答えは書かれない ([logbook の cli.md](../logbook/cli.md) の (L40))。worklist handler は、`Q1` が取り消されたことを人に示す
 
 **S3. 決まらなかった答えを問い直し、同じ thread で決まる**
 
