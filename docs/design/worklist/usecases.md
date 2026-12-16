@@ -93,6 +93,20 @@
 
 見直し条件: 問い直しを書いた後に、同じ問いが新しい問いとして積まれた件数 (logbook から数える)。worklist を使う仕組みの実行 5 回の合計で 1 件を超えたら、問い直しを同じ thread に並べる決定を見直す
 
+## UC6 仕事をまたいで対応待ちを見つける
+
+- **アクター**: 人
+- **事前条件**: 人に宛てた work item を持つ、開いている logbook が 1 つ以上ある。worklist handler が開いている
+- **成功保証**:
+  - (UC6-1) 人は、登録の索引に載った開いている logbook のすべての、答えを待つ work item を、1 つの worklist handler で見つけられる
+  - (UC6-2) それぞれの work item に、どの仕事のものか (logbook の label) が添えてある
+  - (UC6-3) 人の答えと応えは、その work item の logbook に書かれる
+- **最低保証**:
+  - (UC6-M1) 閉じた logbook の work item を、答えを待つものとして出さない
+  - (UC6-M2) 1 つの logbook が読めなくても、ほかの logbook の work item は出る
+
+見直し条件: [system.md](system.md) の (B61)・(B62) の見直し条件を引く
+
 ## 共通の保証
 
 | # | 保証 | 当たる UC |
