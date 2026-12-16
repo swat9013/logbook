@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+// テスト用の偽の logbook。呼ばれた引数を FAKE_LOG に 1 行の JSON で足し、
+// FAKE_RESPONSES (JSON) の「先頭から 1 語か 2 語の subcommand」の項 {code, stdout, stderr} を返す。項が無ければ exit 2
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+if (process.env.FAKE_LOG) fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(args) + "\n");
+const responses = JSON.parse(fs.readFileSync(process.env.FAKE_RESPONSES, "utf8"));
+const response = responses[args.slice(0, 2).join(" ")] ?? responses[args[0]];
+if (!response) {
+  process.stderr.write(`fake-logbook: 応答が無い: ${args.join(" ")}\n`);
+  process.exit(2);
+}
+process.stdout.write(response.stdout ?? "");
+process.stderr.write(response.stderr ?? "");
+process.exit(response.code ?? 0);
