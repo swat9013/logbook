@@ -262,6 +262,14 @@
 - 根拠 (L15): (B85)〜(B87) の根拠と同じ
 - 根拠 (L20): handler の書き込み先の名前を logbook の中に残せば、横断して読む handler が logbook ごとに名前を引ける ([worklist の system.md](../worklist/system.md) の (B64)・(B65))
 - 根拠 (L24)〜(L27): 今の使い方の文書 (swat-skills の skill の本文) は、Claude Code の skill の機能 (`${CLAUDE_SKILL_DIR}`) を前提にする。binary に埋め込む文書は、どの agent も読むので、host の機能を前提にしない
+- 根拠 (L13)・(L28)・(L31): 名前を付けた後に項を書けば、項が指す file は書いた時点で必ずある。索引を読む操作が file の無い項を消す ((L19)) のと、作っている途中の `create` が競わない。名前の付け直しと項の書き込みの間で止まった `create` は、(L29) の書き直しで項を書く
+- 根拠 (L29): `create` も書けたかが分からないまま終わりうる。`worklist create` は logbook と handler の記録の行を一時の file の中で作り終えてから名前を付けるので、置き場にあるのは作り終えた file だけで、同じ引数の書き直しは既にある file を確かめるだけで済む
+- 根拠 (L32)・(L33): goal の dashboard のように読む process と書く process が並ぶと、rollback journal では読む間に書けない。lock を待つ時間を決めずに失敗させると、呼び出し元が lock の失敗と規則の違反を見分けられない
+- 根拠 (L30): 閉じた logbook の行に acknowledgement は付かない ((B106))。時間切れまで待たせると、呼び出し元は閉じたことを知るまで止まる
+- 根拠 (L34): 番号は書き手ごとの表で振られ ((G6))、1 つの ref では書き手をまたぐ続きを表せない
+- 根拠 (L35)・(L36): notification も人に確かめてもらう行で、handler が acknowledgement を書く (worklist の (B18))。handler が `logbook worklist` だけを呼ぶ ((B67)) なら、notification を出す口と acknowledgement を書く口も worklist に要る
+- 根拠 (L37): `answer` は 2 つ目の答えを行として残す (worklist の invariant) ので、条件では重複を止められず、鍵で止める
+- 根拠 (L21): 行の JSON の `id` は整数で、Python 版の item の `id` は最初の行の ref (文字列) だった。同じ名前で型が違うと取り違えるので `first_ref` にする
 - 却下 (L1): 成功の出力を人向けの文にし、`--json` を付けたときだけ JSON にする案。理由: 呼び出し元の多くが機械で、付け忘れた呼び出しが文を解くことになる
 
 ## swat-skills から移る道

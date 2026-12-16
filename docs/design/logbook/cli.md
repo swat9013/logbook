@@ -49,7 +49,7 @@
 |---|---|---|---|
 | `guide [<topic>]` | topic は `logbook`・`worklist`。省くと目次 | 使う側が読む markdown (JSON でない。(L1) の例外) | 無い topic |
 | `version` | – | `{"version": <binary の版>, "contract": <契約の版>}` | – |
-| `create <db>` | `--writer <書き手>` を 1 つ以上・`[--label <文>]` | `{"path": <絶対 path>, "writers": [...], "registered": true}` | file が既にある・書き手の名前の形 |
+| `create <db>` | `--writer <書き手>` を 1 つ以上・`[--label <文>]` | `{"path": <絶対 path>, "writers": [...], "created": <新しく作ったか>}` | 違う書き手か label の file が既にある・書き手の名前の形 |
 | `add-writer <db>` | `--writer <書き手>` を 1 つ以上 | `{"writers": [...]}` | 既にある書き手・閉じた logbook |
 | `register <db>` | `[--label <文>]` | `{"path": ..., "label": ...}` | logbook でない file |
 | `post <db>` | `--from`・`--to`・`--kind request\|notice\|reply`・`--file`・`[--header-file]`・`[--reply-to <ref>]`・`[--first-reply]`・`[--key <鍵>]` | `{"ref": ..., "created": <新しく書いたか>}` | 書き手か宛先が無い・応える先が無い・宛先が応える先の書き手でない・`--first-reply` で応える先に応える行が既にある・鍵の食い違い・閉じた logbook |
@@ -57,21 +57,28 @@
 | `cancel <db> <ref>` | `--from`・`--file` (理由)・`[--key]` | `{"ref": ..., "created": ...}` | 自分の依頼でない・応える行か取り消しの行が既にある・理由が空・閉じた logbook |
 | `ack <db> <ref>...` | `--reader` | `{"acked": [<新しく付けた ref>], "already": [<既に付いていた ref>]}` | 読み手に宛てた行でない・閉じた logbook |
 | `close <db>` | `--by <書き手>`・`[--file <理由>]` | `{"ref": ..., "created": <新しく閉じたか>}` | 書き手が無い |
-| `rows <db>` | `[--writer <書き手>]`・`[--kind <種類>]`・`[--after <ref>]` | `{"rows": [<行の JSON>], "closed": <閉じたか>}` | 読めない file |
+| `rows <db>` | `[--writer <書き手>]`・`[--kind <種類>]`・`[--after <書き手>:<番号>]` (書き手ごとに 1 つまで、繰り返せる) | `{"rows": [<行の JSON>], "cursor": {<書き手>: <出した最後の番号>}, "closed": <閉じたか>}` | 読めない file・同じ書き手の `--after` が 2 つ |
 | `unread <db>` | `--reader` | `{"rows": [...]}` (読み手に宛てた、acknowledgement の無い message) | 読み手が無い |
 | `open-requests <db>` | `--to` | `{"rows": [...]}` (応える行も取り消しの行も無い依頼) | 宛先が無い |
 | `unhandled <db>` | `--to` | `{"rows": [...]}` (acknowledgement も応える行も無い message と、応える行の無い依頼) | 宛先が無い |
-| `wait-ack <db> <ref>` | `--timeout <秒>` | `{"acknowledged": ..., "replied": ..., "canceled": ...}` | 行が無い。時間切れは exit 3 |
-| `watch <db>` | `--reader`・`[--interval <秒>]` | 起動したときの acknowledgement の無い行と、その後に書かれた宛てた行を、1 行ずつ行の JSON で | logbook が読めなくなった |
+| `wait-ack <db> <ref>` | `--timeout <秒>` | `{"acknowledged": ..., "replied": ..., "canceled": ..., "closed": <閉じたか>}` | 行が無い。時間切れと、どれも付かないまま閉じた logbook は exit 3 ((L30)) |
+| `watch <db>` | `--reader`・`[--interval <秒>]` | 起動したときの acknowledgement の無い行と、その後に書かれた宛てた行を、1 行ずつ行の JSON で。閉じる行が書かれたら、その行を出して exit 0 | logbook が読めなくなった |
 | `index` | `[--all]` (閉じた logbook も出す) | `{"logbooks": [{"path", "label", "created_at", "closed"}]}` | – |
 
-- (L13) `create` は、書き手の書き込み先と、行の書き換えと削除を拒む trigger を作り、索引に項を書く。作りかけの file を置き場に残さない
+- (L13) `create` は、一時の file に書き込み先と、行の書き換えと削除を拒む trigger を作り終えてから、置き場に file が無いときだけ一時の file にその名前を付ける。作りかけの file を置き場に残さない
+- (L28) `create` は、置き場に名前を付けた後に索引の項を書く。索引の項は、指す file が置き場にある間にだけ書かれる
+- (L29) `create` は、置き場に同じ書き手の並びと label の logbook が既にあれば、作らずに索引の項を書き直し、`created: false` で成功にする。書き手か label が違えば `exists` で拒む (書けたかが分からないまま終わった `create` を書き直せる)
+- (L31) 索引の項の file 名は、logbook の絶対 path (symlink を解いた形) の SHA-256 の 16 進に `.json` を付けたものにする。項は一時の file に書いてから名前を付ける
+- (L32) `create` は、logbook の file を WAL の journal mode にする
+- (L33) どの subcommand も、SQLite の lock を 5 秒まで待つ (busy_timeout)。待っても取れなければ、書かずに `busy` で exit 1 にする。呼び出し元は、同じ鍵で書き直せる
 - (L14) `post` で宛先が書き手自身のときは、同じ transaction で書き手の acknowledgement を書く ([system.md](system.md) の (B88))
 - (L15) `--key` を渡した `post`・`record`・`cancel` は、同じ書き手が同じ鍵で書いた行があれば、書かずにその ref を `created: false` で返す。既にある行と中身が違えば `key_conflict` で拒む
 - (L16) `ack` は、既に acknowledgement が付いた行を `already` に入れ、行を書かずに成功にする
 - (L17) `close` は、既に閉じた logbook には書かずに、閉じる行の ref を `created: false` で返す
-- (L18) 確かめてから書く subcommand (`post`・`record`・`cancel`・`ack`・`close`・`add-writer`) は、確かめと書き込みを 1 つの `BEGIN IMMEDIATE` の transaction で行う
+- (L18) 確かめてから書く subcommand (`post`・`record`・`cancel`・`ack`・`close`・`add-writer` と、`worklist` の `ask`・`request`・`notify`・`answer`・`reply`・`reask`・`ack`) は、確かめと書き込みを 1 つの `BEGIN IMMEDIATE` の transaction で行う
 - (L19) `index` は、file が無い logbook の項を消し、閉じた logbook を `--all` が無ければ出さない。読めない項は飛ばし、理由を stderr に 1 行出す (exit code は変えない)
+- (L30) 待つ subcommand (`wait-ack`・`worklist wait`) は、待つ間に logbook が閉じたら、時間切れを待たずに終わる。exit 3 のときも、stdout に成功のときと同じ形の JSON を出し、`closed` で閉じたかを示す
+- (L34) `rows` の `cursor` は、出した行の書き手ごとの最後の番号を持つ。続きを読む呼び出し元は、`cursor` の書き手ごとに `--after <書き手>:<番号>` を渡す。`--after` の無い書き手は最初から出す
 
 見直し条件: 置かない (契約の形の決定で、実挙動の監査が測れる量が無い)
 
@@ -81,22 +88,67 @@
 
 | subcommand | 引数 | 成功の stdout | 拒む条件 (exit 1) |
 |---|---|---|---|
-| `create <db>` | `--asker <出し手>` を 1 つ以上・`[--handler <名前>]` (既定 `handler`)・`[--label <文>]` | `{"path": ..., "askers": [...], "handler": ...}` | file が既にある・出し手と handler の名前が重なる |
+| `create <db>` | `--asker <出し手>` を 1 つ以上・`[--handler <名前>]` (既定 `handler`)・`[--label <文>]` | `{"path": ..., "askers": [...], "handler": ..., "created": ...}` | 違う出し手・handler・label の file が既にある・出し手と handler の名前が重なる |
 | `ask <db>` | `--from`・`--file`・`--question-file`・`[--header-file]`・`[--key]` | `{"ref": ..., "created": ...}` | 問いの JSON の形・本文が空 |
 | `request <db>` | `--from`・`--file`・`[--header-file]`・`[--key]` | 同上 | 本文が空 |
 | `notify <db>` | `--from`・`--file`・`[--header-file]`・`[--key]` | 同上 | 本文が空 |
-| `answer <db> <ref>` | `--option <label>` か `--file` | `{"ref": ...}` | 問いの今の行でない・選択肢に無い label・空の答え |
-| `reply <db> <ref>` | `--file` | `{"ref": ...}` | 依頼の今の行でない・応える行が既にある (`--first-reply` と同じ確かめ)・空の応え |
-| `reask <db> <ref>` | `--from`・`--file`・`[--header-file]` | `{"ref": ...}` | 今の行への返答でない・取り消した work item |
-| `pending [<db>]` | `<db>` か `--all` のどちらか | `{"items": [<work item>]}` | 読めない file (`--all` では飛ばして stderr に 1 行) |
-| `wait <db>` | `--reader`・`[--interval]`・`[--timeout]` | 宛てた acknowledgement の無い行を 1 行ずつ行の JSON で出して終わる | 時間切れは exit 3 |
+| `answer <db> <ref>` | `--option <label>` か `--file`・`[--key]` | `{"ref": ..., "created": ...}` | 問いの今の行でない・選択肢に無い label・空の答え・鍵の食い違い |
+| `reply <db> <ref>` | `--file`・`[--key]` | `{"ref": ..., "created": ...}` | 依頼の今の行でない・応える行が既にある (`--first-reply` と同じ確かめ。同じ鍵の行なら拒まずにその ref を返す)・空の応え・鍵の食い違い |
+| `reask <db> <ref>` | `--from`・`--file`・`[--header-file]`・`[--key]` | `{"ref": ..., "created": ...}` | 今の行への返答でない・`--from` の出し手の work item でない・取り消した work item・鍵の食い違い |
+| `ack <db> <ref>...` | – | `{"acked": [...], "already": [...]}` | handler に宛てた notification・work item の行でない |
+| `pending [<db>]` | `<db>` か `--all` のどちらか | `{"items": [<item>]}` | 読めない file (`--all` では飛ばして stderr に 1 行) |
+| `wait <db>` | `--reader`・`[--interval]`・`[--timeout]` | 宛てた acknowledgement の無い行を 1 行ずつ行の JSON で出して終わる | 時間切れと閉じた logbook は exit 3。stdout に `{"closed": <閉じたか>}` を 1 行出す ((L30)) |
 
 - (L20) `worklist create` は、出し手と handler を書き手にした logbook を作り、handler の書き込み先に `{"worklist": {"handler": <名前>}}` を header に持つ記録の行を書く。ほかの worklist の操作は handler の名前をこの記録の行から引き、`--handler` を受けない
-- (L21) work item の JSON は `{"logbook", "label", "kind", "ref", "id", "text", "options", "recommendation", "raised_by", "at", "thread", "header"}`。`logbook` と `label` は `--all` でも 1 冊の指定でも付ける。ほかの鍵の意味は [worklist の system.md](../worklist/system.md) の (B56)・(B58)
+- (L21) `pending` の item の形は下の「item の JSON」にする。`logbook` と `label` は `--all` でも 1 冊の指定でも付ける
+- (L35) `pending` は、答えを待つ work item と、handler の acknowledgement の無い notification を出す
+- (L36) `worklist ack` は、handler の書き込み先に acknowledgement を書く。handler の名前は (L20) の記録の行から引く。既に付いた行は (L16) と同じに扱う
+- (L37) `worklist` の書き込む subcommand の `--key` は、logbook の (L15) と同じに扱う。`answer` は 2 つ目の答えを拒まないので、再試行で答えを重ねないには鍵を渡す
+- (L38) `ask`・`request`・`notify`・`reask` の `--header-file` は、下の「worklist が予約する header の鍵」を持てない。持てば `reserved_key` で拒む
 - (L22) `pending --all` は、索引に載った開いている logbook のうち、worklist の記録の行を持つものだけを読む
 - (L23) `answer` と `reply` は、同じ transaction で今の行に handler の acknowledgement が無ければ書く
 
 見直し条件: 置かない (契約の形の決定で、実挙動の監査が測れる量が無い)
+
+### item の JSON
+
+| 鍵 | 型 | 中身 |
+|---|---|---|
+| `logbook` | string | logbook の絶対 path |
+| `label` | string \| null | logbook の label |
+| `kind` | string | `question`・`request`・`notification` のどれか |
+| `ref` | string | 今の行の ref (答え・応え・acknowledgement を書く先)。notification は行そのもの |
+| `first_ref` | string | 最初の行の ref (work item を見分ける鍵)。行の JSON の整数の `id` と別の名前にする |
+| `from` | string | 出し手 |
+| `text` | string | 最初の行の本文 (markdown) |
+| `options` | array | `[{"label": string, "description": string}]`。question のほかは `[]` |
+| `recommendation` | string \| null | 推奨の label。question のほかは null |
+| `raised_by` | string \| null | 問いを上げた作業。question のほかは null |
+| `at` | string | 最初の行の時刻 |
+| `acknowledged` | boolean | 今の行に handler の acknowledgement があるか |
+| `thread` | array | 最初の行より後の行を、連なりの順に並べた列 (要素は下の表)。notification は `[]` |
+| `header` | object | 連なりの全行の header のうち、予約の鍵でない欄。後の行の値を優先する |
+
+thread の要素:
+
+| 鍵 | 型 | 中身 |
+|---|---|---|
+| `kind` | string | `answer` (行に応えた返答の行) か `reask` (問い直しの行) |
+| `from` | string | 書いた書き手 |
+| `ref` | string | その行の ref |
+| `at` | string | 書いた時刻 |
+| `text` | string | 本文 |
+| `option` | string \| null | 選択肢で答えた行の label。ほかは null |
+
+同じ行に応えた行は、時刻を比べず、handler の行、ほかの書き手の行 (名前の順) の順にまとめ、書き手の中は番号の順に並べる。
+
+### `--question-file` の JSON
+
+`{"options": [{"label": string, "description": string}, ...], "recommendation": string | null, "raised_by": string}` の 3 つの鍵だけを持つ object。`label`・`description`・`raised_by` は空白だけでない文字列、`label` は重ねない、`recommendation` は `label` の 1 つと逐語で同じか null。違えば `bad_question` で拒む。
+
+### worklist が予約する header の鍵
+
+`worklist`・`question`・`options`・`recommendation`・`raised_by`・`question_of`・`request`・`request_of`・`unresolved`・`option`。notification も同じ鍵を予約する。
 
 ## 理由の符号
 
@@ -120,6 +172,9 @@
 | `not_current_row` | work item の今の行でない (理由に今の行の ref を示す) |
 | `bad_question` | 問いの JSON の形が違う・選択肢に無い label |
 | `not_worklist` | worklist の記録の行を持たない logbook |
+| `not_own_item` | `reask` の `--from` の出し手の work item でない |
+| `reserved_key` | header に worklist が予約する鍵がある |
+| `busy` | SQLite の lock を 5 秒待っても取れなかった |
 
 ## 埋め込む使い方の文書
 

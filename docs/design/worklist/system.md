@@ -43,14 +43,16 @@
 - (B63) worklist の名前空間の subcommand は、logbook の名前空間の subcommand と同じ規則 (logbook の (B75)〜(B79)) で動く
 - (B56) 読み込みの口は、work item を worklist の形 (本文・選択肢と説明・推奨・問いを上げた作業・thread) で返す
 - (B58) 読み込みの口は、work item を返すとき、使う側の仕組みが header に足した欄をそのまま添える
+- (B73) 読み込みの口は、答えを待つ work item と並べて、handler の acknowledgement の無い notification を返す
+- (B74) worklist の口は、handler が人の確かめた操作を受けて acknowledgement を書く subcommand を持つ
 
 見直し条件:
 
 - (B8)〜(B11): 置かない (接続の経路の決定で、実挙動の監査が測れる量が無い)
 - (B12)〜(B15): 置かない (答えの待ち方と合図の宛先の決定で、実挙動の監査が測れる量が無い)
 - (B54)・(B55)・(B59)・(B63): 置かない (口の置き場の決定で、実挙動の監査が測れる量が無い)
-- (B61)・(B62): 横断して読む操作 1 回にかかった時間 (worklist handler の実行の記録から数える)。p95 が 2 秒を超えたら、開いている logbook を都度すべて開く決定を見直す
-- (B56)・(B58): 置かない (口が返す形の決定で、実挙動の監査が測れる量が無い)
+- (B61)・(B62): logbook の system.md の (B91)〜(B97) の見直し条件を引く (同じ操作 `logbook worklist pending --all` を数える)
+- (B56)・(B58)・(B73)・(B74): 置かない (口が返す形の決定で、実挙動の監査が測れる量が無い)
 
 根拠と退けた案: [rationale.md](rationale.md)「相手ごとの接続」。決定した時点の記録は [decision/0002](decision/0002-worklist-in-logbook-binary-for-any-user.md)
 
