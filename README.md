@@ -1,0 +1,27 @@
+# logbook
+
+agent どうし (session どうし・親と subagent)、AI と人のあいだで、依頼・知らせ・返答を、届いたかを確かめられる行として受け渡す CLI。1 回の仕事ごとに 1 つの SQLite の file (logbook) を置き、書き手ごとの書き込み先に行を追記する。行は書き換えも消しもしない。
+
+- cgo の要らない単一の binary。どの agent も、binary 1 つで同じ保証を受ける
+- 人との受け渡し (問い・依頼・知らせ) は `logbook worklist` の名前空間で扱う
+
+## 入れる
+
+```sh
+go install github.com/swat9013/logbook/cmd/logbook@latest
+```
+
+GitHub Releases から OS と arch ごとの binary も取れる。
+
+## 使う
+
+使い方は binary に埋め込んである。
+
+```sh
+logbook guide            # 目次
+logbook guide logbook    # 置く・送る・受け取る・記録を残す・閉じる
+logbook guide worklist   # 人に問う・頼む・知らせる
+logbook version          # binary の版と契約の版
+```
+
+契約 (subcommand・JSON・exit code) の正本は [docs/design/logbook/cli.md](docs/design/logbook/cli.md)、設計は [docs/design/](docs/design/README.md)。
