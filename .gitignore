@@ -1,2 +1,5 @@
 .claude/worktrees/
 dist/
+# herdr-app check が mod の folder に書き出す生成物
+integrations/herdr/mods/*/gpui-kit.d.ts
+integrations/herdr/mods/*/jsconfig.json

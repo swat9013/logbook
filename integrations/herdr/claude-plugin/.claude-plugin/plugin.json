@@ -1,0 +1,8 @@
+{
+  "name": "logbook-worklist-sidebar",
+  "version": "0.1.0",
+  "description": "Claude Code の Stop で、worklist に答えを待つ work item があれば、herdr app の右のサイドバー (worklist mod) を session ごとに 1 回出す hook",
+  "author": {
+    "name": "swat9013"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/open-worklist-sidebar.sh\"",
+            "timeout": 30,
+            "statusMessage": "worklist の対応待ちを確かめる"
+          }
+        ]
+      }
+    ]
+  }
+}
