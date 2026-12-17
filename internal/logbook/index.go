@@ -1,0 +1,175 @@
+package logbook
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// Entry は登録の索引の項 (L31)。label は logbook の file に置かず、項にだけ持つ。
+type Entry struct {
+	Path      string  `json:"path"`
+	Label     *string `json:"label"`
+	CreatedAt string  `json:"created_at"`
+}
+
+// IndexDir は登録の索引の置き場 (L10)。
+func IndexDir() (string, error) {
+	base := os.Getenv("XDG_STATE_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(base, "logbook", "index"), nil
+}
+
+func entryPath(abs string) (string, error) {
+	dir, err := IndexDir()
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(abs))
+	return filepath.Join(dir, hex.EncodeToString(sum[:])+".json"), nil
+}
+
+func readEntry(abs string) (*Entry, error) {
+	p, err := entryPath(abs)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var e Entry
+	if err := json.Unmarshal(raw, &e); err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
+// writeEntry は項を一時の file に書いてから名前を付ける (L31)。
+func writeEntry(e Entry) error {
+	p, err := entryPath(e.Path)
+	if err != nil {
+		return fail("not_logbook", "索引の置き場を決められない: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return fail("not_logbook", "索引の置き場を作れない (%s: %v)", filepath.Dir(p), err)
+	}
+	raw, _ := json.Marshal(e)
+	tmp := fmt.Sprintf("%s.%d.tmp", p, os.Getpid())
+	if err := os.WriteFile(tmp, append(raw, '\n'), 0o644); err != nil {
+		return fail("not_logbook", "索引の項を書けない (%s: %v)", p, err)
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		_ = os.Remove(tmp)
+		return fail("not_logbook", "索引の項を書けない (%s: %v)", p, err)
+	}
+	return nil
+}
+
+// LabelOf は索引の項の label。項が無ければ nil。
+func LabelOf(abs string) *string {
+	e, err := readEntry(abs)
+	if err != nil || e == nil {
+		return nil
+	}
+	return e.Label
+}
+
+// Register は create で作っていない logbook を索引に載せる。label を省くと、項の label を保つ。
+func Register(path string, label *string) (*Entry, error) {
+	b, err := Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer b.Close()
+	e := Entry{Path: b.Path, Label: label, CreatedAt: now()}
+	if old, err := readEntry(b.Path); err == nil && old != nil {
+		e.CreatedAt = old.CreatedAt
+		if label == nil {
+			e.Label = old.Label
+		}
+	}
+	return &e, writeEntry(e)
+}
+
+// Listed は索引を読んだ 1 冊。
+type Listed struct {
+	Path      string  `json:"path"`
+	Label     *string `json:"label"`
+	CreatedAt string  `json:"created_at"`
+	Closed    bool    `json:"closed"`
+}
+
+// Index は索引の logbook を返す (L19)。file が無い logbook の項を消し、閉じた logbook は all が無ければ出さない。
+// 読めない項は飛ばし、理由を warn に渡す。
+func Index(all bool, warn func(string)) ([]Listed, error) {
+	dir, err := IndexDir()
+	if err != nil {
+		return nil, fail("not_logbook", "索引の置き場を決められない: %v", err)
+	}
+	names, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return []Listed{}, nil
+	}
+	if err != nil {
+		return nil, fail("not_logbook", "索引を読めない (%s: %v)", dir, err)
+	}
+	out := []Listed{}
+	for _, n := range names {
+		if n.IsDir() || !strings.HasSuffix(n.Name(), ".json") {
+			continue
+		}
+		p := filepath.Join(dir, n.Name())
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			warn(fmt.Sprintf("索引の項を読めない (%s: %v)", p, err))
+			continue
+		}
+		var e Entry
+		if err := json.Unmarshal(raw, &e); err != nil || e.Path == "" {
+			warn(fmt.Sprintf("索引の項を読めない (%s)", p))
+			continue
+		}
+		if _, err := os.Stat(e.Path); errors.Is(err, os.ErrNotExist) {
+			_ = os.Remove(p)
+			continue
+		}
+		b, err := Open(e.Path)
+		if err != nil {
+			warn(fmt.Sprintf("索引の logbook を読めない: %v", err))
+			continue
+		}
+		closed, err := b.IsClosed()
+		b.Close()
+		if err != nil {
+			warn(fmt.Sprintf("索引の logbook を読めない: %v", err))
+			continue
+		}
+		if closed && !all {
+			continue
+		}
+		out = append(out, Listed{Path: e.Path, Label: e.Label, CreatedAt: e.CreatedAt, Closed: closed})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAt != out[j].CreatedAt {
+			return out[i].CreatedAt < out[j].CreatedAt
+		}
+		return out[i].Path < out[j].Path
+	})
+	return out, nil
+}

@@ -118,7 +118,7 @@
 ## 会話と worklist の両方に出した問い
 
 - 根拠 (B52): 問いは、応える行か取り消しの行で閉じる (logbook の設計規則 (11))。出し手は自分の依頼に応える行を書かない ([logbook の rationale.md](../logbook/rationale.md)「設計規則」の却下 (11)) ので、会話で決まった問いは取り消しの行で閉じる。閉じないと、worklist handler が採られない問いを出し続ける
-- 根拠 (B53): 取り消しと行き違いに worklist handler から答えが書かれうる (logbook の (B68))。採ると、同じ問いに 2 つの答えが当たる
+- 根拠 (B53): 出し手が会話の答えを採ってから取り消しの行を書くまでの間に、worklist handler から答えが書かれうる (取り消しの後の答えは CLI が拒む。[logbook の cli.md](../logbook/cli.md) の (L40))。採ると、同じ問いに 2 つの答えが当たる
 
 ## この repo が配る worklist handler
 

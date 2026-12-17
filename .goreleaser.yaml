@@ -1,0 +1,31 @@
+# GitHub Releases へ出す binary の定義。tag の push で .github/workflows/release.yml が撃つ
+version: 2
+
+builds:
+  - id: logbook
+    main: ./cmd/logbook
+    binary: logbook
+    env:
+      # cgo の要らない SQLite (modernc.org/sqlite) を使い、cross build を Go の toolchain だけで済ませる
+      - CGO_ENABLED=0
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    # 版 (tag の綴りのまま) を binary に埋める。logbook version の version に出る
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Tag }}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [README.md]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github-native
+
+release:
+  prerelease: auto

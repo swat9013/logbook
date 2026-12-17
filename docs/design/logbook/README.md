@@ -80,8 +80,8 @@ logbook は Go の単一の binary `logbook` の CLI として配り、使う側
 | (9) | message | logbook の寿命の間は、行を消さない | レビュー (行の書き込みは実行時のもので、本 repo の検査は届かない) |
 | (11) | message | 依頼の行は、その依頼に応える行か、 送り手が書く取り消しの行で閉じる | レビュー (応える行と取り消しの行を書くかは実行時の処理で、本 repo の検査は届かない) |
 | (12) | message | message が別の message に応えるときは、応える先の id を message に持つ | レビュー (行の書き込みは実行時のもので、本 repo の検査は届かない) |
-| (13) | logbook | logbook の file は、書き込み先のほかの表を持たない | Go の test (`create` が作る表と、ほかの表を持つ file を開く操作が拒むことを確かめる。実装前で path は未定) |
-| (14) | logbook | 確かめてから書く操作は、確かめと書き込みを CLI の 1 つの書き込みの transaction で行う | Go の test (並んで走る 2 つの process が同じ条件で書き、片方だけが通ることを確かめる。実装前で path は未定) |
+| (13) | logbook | logbook の file は、書き込み先のほかの表を持たない | Go の test (`create` が作る表と、ほかの表を持つ file を開く操作が拒むことを確かめる。`cmd/logbook/logbook_test.go` の `TestFileThatIsNotALogbookIsNotRead`) |
+| (14) | logbook | 確かめてから書く操作は、確かめと書き込みを CLI の 1 つの書き込みの transaction で行う | Go の test (並んで走る 2 つの process が同じ条件で書き、片方だけが通ることを確かめる。`cmd/logbook/logbook_test.go` の `TestConcurrentFirstRepliesLetOnlyOneThrough`) |
 
 (3)〜(6)・(8)・(10) は欠番 ([rationale.md](rationale.md)「設計規則」)。
 
