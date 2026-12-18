@@ -1,7 +1,7 @@
 // view.js (表示の純関数) のテスト
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keyOf, firstLine, groupByLogbook, newKeys, threadMarkdown, diffLines } from "../mods/worklist/view.js";
+import { keyOf, firstLine, groupByLogbook, nextOpen, newKeys, threadMarkdown, diffLines } from "../mods/worklist/view.js";
 
 test("keyOf は logbook の path と今の行の ref で item を見分ける", () => {
   assert.equal(keyOf({ logbook: "/x/a.db", ref: "w:1" }), "/x/a.db|w:1");
@@ -26,6 +26,31 @@ test("groupByLogbook は最初の出現の順に logbook ごとにまとめ、�
 test("newKeys は初回 (見た key が null) は空、以後は見ていない key だけを返す", () => {
   assert.deepEqual(newKeys(null, ["a"]), []);
   assert.deepEqual(newKeys(new Set(["a"]), ["a", "b"]), ["b"]);
+});
+
+const first = { logbook: "/x/a.db", ref: "w:1" };
+const second = { logbook: "/x/a.db", ref: "w:2" };
+const third = { logbook: "/x/b.db", ref: "w:3" };
+const items = [first, third, second]; // 表示順は first, second, third
+
+test("開く card が無ければ空のまま、対応待ちがあれば先頭を開く", () => {
+  assert.equal(nextOpen(null, [], []), null);
+  assert.equal(nextOpen(null, [], items), keyOf(first));
+});
+
+test("選んだ card と手動で閉じた状態は更新しても保つ", () => {
+  assert.equal(nextOpen(keyOf(third), items, [second, third]), keyOf(third));
+  const closed = nextOpen(false, items, []);
+  assert.equal(closed, false);
+  assert.equal(nextOpen(closed, [], items), false);
+});
+
+test("開いた card が消えたら表示順の次へ進み、末尾から先頭へ戻る", () => {
+  assert.equal(nextOpen(keyOf(first), items, [third, second]), keyOf(second));
+  assert.equal(nextOpen(keyOf(first), items, [third]), keyOf(third));
+  assert.equal(nextOpen(keyOf(third), items, [first, second]), keyOf(first));
+  assert.equal(nextOpen(keyOf(first), [first], []), null);
+  assert.equal(nextOpen(keyOf(first), [first], [second]), keyOf(second));
 });
 
 test("threadMarkdown は答え (選択肢なら label) と問い直しを順に並べる", () => {

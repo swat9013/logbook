@@ -19,6 +19,23 @@ export function groupByLogbook(items) {
   return [...groups.values()];
 }
 
+// false は手動で閉じた状態、null は開ける card が無かった状態。
+// 開いていた card が消えたら、直前の表示順で次に残っている card を開く。末尾からは先頭へ戻る。
+export function nextOpen(open, previousItems, items) {
+  if (open === false) return false;
+  const keys = new Set(items.map(keyOf));
+  if (keys.has(open)) return open;
+  if (open !== null) {
+    const previousKeys = groupByLogbook(previousItems).flatMap((group) => group.items.map(keyOf));
+    const index = previousKeys.indexOf(open);
+    const remaining = [...previousKeys.slice(index + 1), ...previousKeys.slice(0, index + 1)];
+    const next = remaining.find((key) => keys.has(key));
+    if (next !== undefined) return next;
+  }
+  // 表示順の先頭は pending の先頭と同じ。
+  return keys.values().next().value ?? null;
+}
+
 // 前回までに見ていない key。見た key が null (初回の読み込み) なら、通知の対象にしないので空を返す
 export function newKeys(seenKeys, keys) {
   if (!seenKeys) return [];
