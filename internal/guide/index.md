@@ -9,7 +9,7 @@
 
 共通の約束:
 
-- 成功した subcommand は stdout に JSON を 1 つ出す。`watch` と `worklist wait` は 1 行に 1 つの JSON を出す
-- exit code は 0 = 成功、1 = logbook の規則に反する操作か読めない file、2 = 引数の誤り、3 = 待つ操作の時間切れ
+- 成功した subcommand は stdout に JSON を 1 つ出す。`watch` と `worklist wait` は 1 行に 1 つの JSON、`guide` と `tail` は人が読む文を出す
+- exit code は 0 = 成功、1 = logbook の規則に反する操作か入出力の失敗、2 = 引数の誤り、3 = 待つ操作の時間切れ
 - exit 1 のとき、stderr の最後の行に `{"error": <理由の符号>, "message": <理由>}` を出す。符号で分岐し、理由を読んで操作を直す
 - 契約の版は `logbook version` の `contract` で確かめる

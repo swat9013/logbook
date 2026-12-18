@@ -107,6 +107,15 @@ func openDB(path string, mode string) (*sql.DB, error) {
 
 // Open は logbook を開く。無い file・logbook でない file・書き込み先のほかの表を持つ file は not_logbook。
 func Open(path string) (*Book, error) {
+	return openBook(path, "rw")
+}
+
+// OpenReadOnly は logbook を読み取り専用で開く。
+func OpenReadOnly(path string) (*Book, error) {
+	return openBook(path, "ro")
+}
+
+func openBook(path, mode string) (*Book, error) {
 	abs, err := AbsPath(path)
 	if err != nil {
 		return nil, fail("not_logbook", "path を解けない (%s: %v)", path, err)
@@ -115,7 +124,7 @@ func Open(path string) (*Book, error) {
 	if err != nil || !fi.Mode().IsRegular() {
 		return nil, fail("not_logbook", "logbook の file が無い: %s", abs)
 	}
-	db, err := openDB(abs, "rw")
+	db, err := openDB(abs, mode)
 	if err != nil {
 		return nil, fail("not_logbook", "logbook として開けない (%s: %v)", abs, err)
 	}

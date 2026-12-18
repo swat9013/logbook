@@ -500,6 +500,12 @@ func dispatch(args []string, stdout, stderr io.Writer) error {
 			}
 			return emit(stdout, res)
 		})
+	case "tail":
+		p, err := parse(rest, spec{pos: 1})
+		if err != nil {
+			return err
+		}
+		return tail(p.pos[0], stdout)
 	case "unread", "open-requests", "unhandled":
 		flag := map[string]string{"unread": "reader", "open-requests": "to", "unhandled": "to"}[cmd]
 		p, err := parse(rest, spec{pos: 1, values: vals(flag), required: []string{flag}})

@@ -36,6 +36,8 @@ agent どうし (session どうし・親と subagent・並列に動く実装役)
 
 ## 記録を残す
 
+- 端末でやり取りを眺めるには `logbook tail <db>` を使う。全書き手の直近 10 行と新着を、ref・書き手・宛先・種類・本文の順に表示する。本文の改行や制御文字はエスケープされる。acknowledgement は付かない。閉じる行を表示したら終わる。途中で止めるには Ctrl+C を押す
+
 - 仕事の状態・契約・設定など、使う側の仕組みが記録に要る値は、`logbook record <db> --from <自分> --file <本文の file> [--header-file <JSON の file>] [--key <鍵>]` で、宛先を持たない記録の行に置く。logbook の file にほかの表を足さない
 - 記録の行は、どの受け手の `unread`・`open-requests`・`unhandled`・`watch` にも出ない。acknowledgement・応える行・取り消しの行の対象にもならない
 - 全行は `logbook rows <db> [--writer <書き手>] [--kind <種類>] [--after <書き手>:<番号>]...` で読む。続きを読むときは、出力の `cursor` の書き手ごとに `--after` を渡す

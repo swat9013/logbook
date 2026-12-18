@@ -4,9 +4,9 @@
 
 ## 共通の約束
 
-- (L1) 成功した subcommand は、stdout に JSON を 1 つ出す。`watch` と `worklist wait` だけは JSON Lines (1 行に 1 つの JSON) を出す
+- (L1) 成功した subcommand は、stdout に JSON を 1 つ出す。`watch` と `worklist wait` は JSON Lines (1 行に 1 つの JSON)、`guide` と `tail` は人が読む文を出す
 - (L2) JSON の鍵は英小文字と `_` にする。人に見せる文 (stderr の理由・`guide`) は日本語にする
-- (L3) exit code は 0 = 成功、1 = logbook の規則に反する操作か読めない file、2 = 引数の誤り、3 = 待つ操作の時間切れ、の 4 つだけにする
+- (L3) exit code は 0 = 成功、1 = logbook の規則に反する操作か入出力の失敗、2 = 引数の誤り、3 = 待つ操作の時間切れ、の 4 つだけにする
 - (L4) exit 1 のとき、stderr の最後の行に `{"error": <理由の符号>, "message": <日本語の理由>}` の JSON を出す。理由の符号の一覧は下の「理由の符号」
 - (L5) 本文は `--file <path>` で渡す。引数で本文を受けない。`--file`・`--header-file`・`--question-file` の file が無いか UTF-8 で読めなければ、引数の誤りとして exit 2 にする
 - (L6) header は `--header-file <path>` で JSON の object を渡す。NaN・Infinity を含む JSON は拒む
@@ -63,6 +63,7 @@
 | `unhandled <db>` | `--to` | `{"rows": [...]}` (acknowledgement も応える行も無い message と、応える行の無い依頼) | 宛先が無い |
 | `wait-ack <db> <ref>` | `--timeout <秒>` | `{"acknowledged": ..., "replied": ..., "canceled": ..., "closed": <閉じたか>}` | 行が無い。時間切れと、どれも付かないまま閉じた logbook は exit 3 ((L30)) |
 | `watch <db>` | `--reader`・`[--interval <秒>]` | 起動したときの acknowledgement の無い行と、その後に書かれた宛てた行を、1 行ずつ行の JSON で。閉じる行が書かれたら、その行を出して exit 0 | logbook が読めなくなった |
+| `tail <db>` | – | 起動時の直近 10 行と、それ以後に書かれた全行を人向けの文で出す。閉じる行まで出すか、Ctrl+C を受け取ったら exit 0 | logbook が読めない、または stdout に書けない |
 | `index` | `[--all]` (閉じた logbook も出す) | `{"logbooks": [{"path", "label", "created_at", "closed"}]}` | – |
 
 - (L13) `create` は、一時の file に書き込み先と、行の書き換えと削除を拒む trigger を作り終えてから、置き場に file が無いときだけ一時の file にその名前を付ける。作りかけの file を置き場に残さない
@@ -80,6 +81,8 @@
 - (L19) `index` は、file が無い logbook の項を消し、閉じた logbook を `--all` が無ければ出さない。読めない項は飛ばし、理由を stderr に 1 行出す (exit code は変えない)
 - (L30) 待つ subcommand (`wait-ack`・`worklist wait`) は、待つ間に logbook が閉じたら、時間切れを待たずに終わる。exit 3 のときも、stdout に成功のときと同じ形の JSON を出し、`closed` で閉じたかを示す
 - (L34) `rows` の `cursor` は、出した行の書き手ごとの最後の番号を持つ。続きを読む呼び出し元は、`cursor` の書き手ごとに `--after <書き手>:<番号>` を渡す。`--after` の無い書き手は最初から出す
+- (L41) `tail` は読み取り専用で開き、acknowledgement や索引の項を付けない。最初に読んだ全行から直近 10 行を出し、その読み取りの書き手ごとの cursor から続きを読む。読み取りごとに時刻の古い順で、同じ秒の行は書き手の名前順、同じ書き手の行は番号順に出す。閉じる行はその読み取りの最後に出し、既に閉じている場合も直近 10 行に含める
+- (L42) `tail` は `<ref> <書き手> -> <宛先> <種類> [<引用した本文>]` の形で 1 行ずつ出す。宛先が無ければ `-`、本文が無ければ省く。本文は二重引用符で囲み、改行や端末の制御文字などをエスケープする
 
 見直し条件: 置かない (契約の形の決定で、実挙動の監査が測れる量が無い)
 
@@ -157,6 +160,7 @@ thread の要素:
 | 符号 | 意味 |
 |---|---|
 | `not_logbook` | logbook として読めない file・無い file・書き込み先のほかの表を持つ file |
+| `output_error` | `tail` の stdout に書けない |
 | `exists` | `create` の置き場に file が既にある |
 | `unknown_writer` | 書き手か宛先の書き込み先が無い |
 | `bad_name` | 書き手の名前の形が違う |

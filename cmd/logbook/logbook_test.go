@@ -510,7 +510,7 @@ func TestVersionAndGuide(t *testing.T) {
 	}
 	// 契約の subcommand が使い方の文書に載る
 	lb := e.run("guide", "logbook").stdout
-	for _, sub := range []string{"create", "add-writer", "register", "post", "record", "cancel", "ack", "close", "rows", "unread", "open-requests", "unhandled", "wait-ack", "watch", "index"} {
+	for _, sub := range []string{"create", "add-writer", "register", "post", "record", "cancel", "ack", "close", "rows", "tail", "unread", "open-requests", "unhandled", "wait-ack", "watch", "index"} {
 		if !strings.Contains(lb, "logbook "+sub+" ") && !strings.Contains(lb, "logbook "+sub+"`") {
 			t.Errorf("guide logbook に logbook %s が無い", sub)
 		}
