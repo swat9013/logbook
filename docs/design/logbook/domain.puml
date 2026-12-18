@@ -60,6 +60,8 @@ package "集約: 登録の索引 (開いている logbook を置き場を知ら�
     {field} path : logbook の絶対 path
     {field} label : logbook の label の写し
     {field} 作った時刻 : 項を書いた時刻
+    {field} 登録の識別子 : 新たな登録を区別する (旧形式では省略)
+    {field} file の識別情報 : 明示登録した file を区別する (省略可)
   }
 }
 

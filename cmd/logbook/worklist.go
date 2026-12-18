@@ -13,6 +13,9 @@ func worklist(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		return usagef("worklist の subcommand を渡す")
 	}
+	if len(args) == 1 && isHelpFlag(args[0]) {
+		return errHelp
+	}
 	cmd, rest := args[0], args[1:]
 	switch cmd {
 	case "create":

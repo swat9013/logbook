@@ -399,7 +399,7 @@ func TestIndex(t *testing.T) {
 	for _, l := range list {
 		m := l.(map[string]any)
 		labels[m["path"].(string)] = m["label"]
-		if m["closed"] != false || m["created_at"] == "" {
+		if len(m) != 4 || m["closed"] != false || m["created_at"] == "" {
 			t.Fatalf("項 %v", m)
 		}
 	}
@@ -434,7 +434,7 @@ func TestIndex(t *testing.T) {
 	conn.Exec("CREATE TABLE logbook_x (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, recipient TEXT, body TEXT, header TEXT NOT NULL, of_writer TEXT, of_id INTEGER, key TEXT)")
 	conn.Close()
 	reg := e.ok("register", plain, "--label", "手で作った")
-	if reg["label"] != "手で作った" {
+	if len(reg) != 2 || reg["path"] != canonicalTailPath(t, plain) || reg["label"] != "手で作った" {
 		t.Fatalf("register %v", reg)
 	}
 	e.refuse("not_logbook", "register", filepath.Join(e.dir, "none.db"))
@@ -510,7 +510,7 @@ func TestVersionAndGuide(t *testing.T) {
 	}
 	// 契約の subcommand が使い方の文書に載る
 	lb := e.run("guide", "logbook").stdout
-	for _, sub := range []string{"create", "add-writer", "register", "post", "record", "cancel", "ack", "close", "rows", "unread", "open-requests", "unhandled", "wait-ack", "watch", "index"} {
+	for _, sub := range []string{"create", "add-writer", "register", "post", "record", "cancel", "ack", "close", "rows", "tail", "unread", "open-requests", "unhandled", "wait-ack", "watch", "index"} {
 		if !strings.Contains(lb, "logbook "+sub+" ") && !strings.Contains(lb, "logbook "+sub+"`") {
 			t.Errorf("guide logbook に logbook %s が無い", sub)
 		}
