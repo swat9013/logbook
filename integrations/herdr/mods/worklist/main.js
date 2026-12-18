@@ -8,7 +8,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, TextView, TextareaState, Textarea } from "gpui-base";
 import { exec, writeTextFile, theme, notify, checking, window } from "herdr";
 import { logbookClient } from "./logbook.js";
-import { keyOf, firstLine, KIND_LABELS, groupByLogbook, newKeys, threadMarkdown, diffLines } from "./view.js";
+import { keyOf, firstLine, KIND_LABELS, groupByLogbook, nextOpen, newKeys, threadMarkdown, diffLines } from "./view.js";
 
 const TITLE = "worklist の対応待ち";
 const POLL_MS = 10000;
@@ -25,7 +25,7 @@ export default class WorklistSidebar extends View {
     this.seen = null; // 前回までに見た item の key。初回の読み込みでは通知しない
     this.error = null;
     this.stopped = false; // 契約の版が合わない・確かめられないなら真。読み書きを止める
-    this.open = null; // 開いている card の key
+    this.open = null; // 開いている card の key。手動で閉じたら false
     this.sending = false;
     this.reading = 0; // 走っている読み直しの数
     this.latestRead = 0; // 最後に始めた読み直しの番号。古い番号の結果は捨てる
@@ -60,7 +60,7 @@ export default class WorklistSidebar extends View {
 
   // 読み直しが終わっていなければ重ねない。window が見えていなければ間隔を伸ばす
   poll(cx) {
-    if (this.closed || this.stopped || this.reading > 0) return;
+    if (this.closed || this.stopped || this.sending || this.reading > 0) return;
     if (window()?.visible === false && Date.now() - this.lastRead < HIDDEN_POLL_MS) return;
     cx.spawn(async (cx) => {
       await this.refresh();
@@ -68,9 +68,9 @@ export default class WorklistSidebar extends View {
     });
   }
 
-  // 対応待ちを読み直す。失敗は表示して通知し、前回の items は残す。
+  // 対応待ちを読み直す。失敗時は表示と通知を出し、書き込みが済んだ card だけを外す。
   // 待っている間に閉じたら、または、より新しい読み直しが始まっていたら、この結果は何も更新しない
-  async refresh() {
+  async refresh(completedKey = null) {
     const ticket = ++this.latestRead;
     this.lastRead = Date.now();
     this.reading += 1;
@@ -85,15 +85,15 @@ export default class WorklistSidebar extends View {
     }
     if (this.closed || ticket !== this.latestRead) return;
     if (failure) {
+      if (completedKey !== null) this.updateItems(this.items.filter((item) => keyOf(item) !== completedKey));
       this.failPoll("対応待ちを読めません", failure);
       return;
     }
     const { items, warnings } = read;
     this.error = null;
-    this.items = items;
+    this.updateItems(items);
     this.warnings = warnings;
     const keys = items.map(keyOf);
-    if (this.open && !keys.includes(this.open)) this.open = null;
 
     const fresh = newKeys(this.seen, keys);
     if (fresh.length > 0) {
@@ -101,6 +101,13 @@ export default class WorklistSidebar extends View {
       notify({ title: TITLE, body: `${fresh.length} 件: ${firstLine(first.text)}`, level: "info" });
     }
     this.seen = new Set(keys);
+  }
+
+  updateItems(items) {
+    const open = nextOpen(this.open, this.items ?? [], items);
+    if (open !== this.open) this.textarea.set_value("");
+    this.open = open;
+    this.items = items;
   }
 
   fail(what, error) {
@@ -117,18 +124,19 @@ export default class WorklistSidebar extends View {
   submit(item, write, cx) {
     if (this.sending || this.stopped) return;
     this.sending = true;
+    // 送る前に始まった読み直しで、送信中の card や下書きを入れ替えない。
+    this.latestRead += 1;
     cx.notify();
     const key = keyOf(item);
     cx.spawn(async (cx) => {
       try {
-        const written = await write().then(
-          () => true,
-          (error) => {
-            if (!this.closed) this.fail("書き込めません", error);
-            return false;
-          },
-        );
-        if (written && !this.closed) await this.afterWrite(key);
+        try {
+          await write();
+        } catch (error) {
+          if (!this.closed) this.fail("書き込めません", error);
+          return;
+        }
+        if (!this.closed) await this.refresh(key);
       } finally {
         this.sending = false;
         if (!this.closed) cx.notify();
@@ -147,17 +155,8 @@ export default class WorklistSidebar extends View {
     }
   }
 
-  // 送っている間に別の card を開いて書いた下書きは消さない
-  async afterWrite(key) {
-    if (this.open === key) {
-      this.open = null;
-      this.textarea.set_value("");
-    }
-    await this.refresh();
-  }
-
   toggle(key, cx) {
-    this.open = this.open === key ? null : key;
+    this.open = this.open === key ? false : key;
     this.textarea.set_value("");
     cx.notify();
   }

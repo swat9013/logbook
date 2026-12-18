@@ -3,6 +3,7 @@
 worklist の人の側の画面 (worklist handler) を、[herdr app](https://herdr.dev) の右のサイドバーに出す mod・layout と、サイドバーを出す Claude Code の Stop hook。置き方の決定は [docs/design/worklist/system.md](../../docs/design/worklist/system.md)「7. この repo が配る worklist handler」。
 
 - サイドバーは、索引に載った開いている worklist の対応待ち (問い・依頼・知らせ) を、logbook の label ごとに card で出す。問いには選択肢か自由な文で答え、依頼には応え、知らせには確かめた印を付ける
+- 初めは先頭の card が開く。対応を済ませると表示順の次に残っている card が開き、末尾からは先頭に戻る。開いている見出しを押すと、次に見出しを押すまで card は閉じたままになる
 - 読み書きは `logbook` の CLI だけを通す: `version`・`worklist pending --all`・`worklist answer`・`worklist reply`・`worklist ack`。呼び出しは [`mods/worklist/logbook.js`](mods/worklist/logbook.js) の 1 か所にあり、契約 ([cli.md](../../docs/design/logbook/cli.md)) がずれたらここを直す
 - mod は起動したときに `logbook version` の契約の版を確かめ、版 1 でなければ読み書きせずに理由を出す
 
