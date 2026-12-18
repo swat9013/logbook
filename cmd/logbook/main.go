@@ -76,6 +76,9 @@ func runTailUntilInterrupt(args []string) int {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	err := dispatch(args, stdout, stderr)
+	if errors.Is(err, errHelp) {
+		err = writeHelp(stdout, helpTopic(args))
+	}
 	var ue *usageError
 	var le *logbook.Error
 	var ee *exitError
@@ -89,7 +92,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case errors.As(err, &ee):
 		return ee.code
 	case ue != nil || errors.As(err, &ue):
-		fmt.Fprintf(stderr, "引数の誤り: %s (使い方は logbook guide)\n", ue.msg)
+		if len(args) > 1 && args[0] == "help" && !isHelpFlag(args[1]) {
+			args = args[1:]
+		}
+		topic := helpTopic(args)
+		help := strings.TrimSpace("logbook "+strings.Join(topic, " ")) + " --help"
+		fmt.Fprintf(stderr, "引数の誤り: %s\n使い方: %s\n詳細は %s\n", ue.msg, helpSynopsis(topic), help)
 		return 2
 	case errors.As(err, &le):
 		line, _ := json.Marshal(map[string]string{"error": le.Code, "message": le.Message})
@@ -138,6 +146,9 @@ func parse(args []string, s spec) (*parsed, error) {
 		if a == "--" {
 			p.pos = append(p.pos, args[i+1:]...)
 			break
+		}
+		if isHelpFlag(a) {
+			return nil, errHelp
 		}
 		if !strings.HasPrefix(a, "--") {
 			p.pos = append(p.pos, a)
@@ -305,6 +316,20 @@ func dispatch(args []string, stdout, stderr io.Writer) error {
 	}
 	cmd, rest := args[0], args[1:]
 	switch cmd {
+	case "-h", "--help":
+		if len(rest) != 0 {
+			return usagef("%s に追加の引数を渡さない", cmd)
+		}
+		return writeHelp(stdout, nil)
+	case "help":
+		if len(rest) == 1 && isHelpFlag(rest[0]) {
+			return errHelp
+		}
+		topic := helpTopic(rest)
+		if len(topic) != len(rest) {
+			return usagef("ヘルプに対応するコマンドが無い: %s", strings.Join(rest, " "))
+		}
+		return writeHelp(stdout, topic)
 	case "guide":
 		p, err := parse(rest, spec{pos: -2})
 		if err != nil {

@@ -4,8 +4,8 @@
 
 ## 共通の約束
 
-- (L1) 成功した subcommand は、stdout に JSON を 1 つ出す。`watch` と `worklist wait` は JSON Lines (1 行に 1 つの JSON)、`guide` と `tail` は人が読む文を出す
-- (L2) JSON の鍵は英小文字と `_` にする。人に見せる文 (stderr の理由・`guide`) は日本語にする
+- (L1) 成功した subcommand は、stdout に JSON を 1 つ出す。`watch` と `worklist wait` は JSON Lines (1 行に 1 つの JSON)、`help`・`guide`・`tail` は人が読む文を出す
+- (L2) JSON の鍵は英小文字と `_` にする。人に見せる文 (stderr の理由・`help`・`guide`) は日本語にする
 - (L3) exit code は 0 = 成功、1 = logbook の規則に反する操作か入出力の失敗、2 = 引数の誤り、3 = 待つ操作の時間切れ、の 4 つだけにする
 - (L4) exit 1 のとき、stderr の最後の行に `{"error": <理由の符号>, "message": <日本語の理由>}` の JSON を出す。理由の符号の一覧は下の「理由の符号」
 - (L5) 本文は `--file <path>` で渡す。引数で本文を受けない。`--file`・`--header-file`・`--question-file` の file が無いか UTF-8 で読めなければ、引数の誤りとして exit 2 にする
@@ -43,6 +43,12 @@
 
 ## subcommand
 
+### ヘルプ
+
+- (L43) `logbook -h`・`logbook --help`・`logbook help` は同じコマンド一覧を stdout に出して exit 0 で終わる。一覧は用途別の説明、`index` で登録済み DB の絶対 path を探す方法、`tail` の例、`guide` への案内を含む
+- (L44) `logbook help <command>`・`logbook <command> -h`・`logbook <command> --help` は同じ概要・構文・例を出す。`worklist` には配下の一覧も出し、`help worklist <command>` と `worklist <command> -h`・`worklist <command> --help` で個別のヘルプを出す。ヘルプ表示に DB や索引は不要で、読み書きもしない。`--` より後の位置引数や、値を取る flag の値はヘルプ指定として扱わない
+- (L45) 引数なしと引数の誤りでは、理由・短い構文・該当するヘルプへの案内を stderr に出して exit 2 で終わる。コマンド名が分からない場合は、該当する階層の一覧へ案内する
+
 ### logbook の操作
 
 | subcommand | 引数 | 成功の stdout | 拒む条件 (exit 1) |
@@ -61,7 +67,7 @@
 | `unread <db>` | `--reader` | `{"rows": [...]}` (読み手に宛てた、acknowledgement の無い message) | 読み手が無い |
 | `open-requests <db>` | `--to` | `{"rows": [...]}` (応える行も取り消しの行も無い依頼) | 宛先が無い |
 | `unhandled <db>` | `--to` | `{"rows": [...]}` (acknowledgement も応える行も無い message と、応える行の無い依頼) | 宛先が無い |
-| `wait-ack <db> <ref>` | `--timeout <秒>` | `{"acknowledged": ..., "replied": ..., "canceled": ..., "closed": <閉じたか>}` | 行が無い。時間切れと、どれも付かないまま閉じた logbook は exit 3 ((L30)) |
+| `wait-ack <db> <ref>` | `--timeout <秒>`・`[--interval <秒>]` | `{"acknowledged": ..., "replied": ..., "canceled": ..., "closed": <閉じたか>}` | 行が無い。時間切れと、どれも付かないまま閉じた logbook は exit 3 ((L30)) |
 | `watch <db>` | `--reader`・`[--interval <秒>]` | 起動したときの acknowledgement の無い行と、その後に書かれた宛てた行を、1 行ずつ行の JSON で。閉じる行が書かれたら、その行を出して exit 0 | logbook が読めなくなった |
 | `tail <db>` | – | 起動時の直近 10 行と、それ以後に書かれた全行を人向けの文で出す。閉じる行まで出すか、Ctrl+C を受け取ったら exit 0 (stdout の書き込み待ちも中断する) | logbook が読めない、path の file が差し替わった、または stdout に書けない |
 | `index` | `[--all]` (閉じた logbook も出す) | `{"logbooks": [{"path", "label", "created_at", "closed"}]}` | – |
