@@ -63,7 +63,7 @@
 | `unhandled <db>` | `--to` | `{"rows": [...]}` (acknowledgement も応える行も無い message と、応える行の無い依頼) | 宛先が無い |
 | `wait-ack <db> <ref>` | `--timeout <秒>` | `{"acknowledged": ..., "replied": ..., "canceled": ..., "closed": <閉じたか>}` | 行が無い。時間切れと、どれも付かないまま閉じた logbook は exit 3 ((L30)) |
 | `watch <db>` | `--reader`・`[--interval <秒>]` | 起動したときの acknowledgement の無い行と、その後に書かれた宛てた行を、1 行ずつ行の JSON で。閉じる行が書かれたら、その行を出して exit 0 | logbook が読めなくなった |
-| `tail <db>` | – | 起動時の直近 10 行と、それ以後に書かれた全行を人向けの文で出す。閉じる行まで出すか、Ctrl+C を受け取ったら exit 0 (stdout の書き込み待ちも中断する) | logbook が読めない、または stdout に書けない |
+| `tail <db>` | – | 起動時の直近 10 行と、それ以後に書かれた全行を人向けの文で出す。閉じる行まで出すか、Ctrl+C を受け取ったら exit 0 (stdout の書き込み待ちも中断する) | logbook が読めない、path の file が差し替わった、または stdout に書けない |
 | `index` | `[--all]` (閉じた logbook も出す) | `{"logbooks": [{"path", "label", "created_at", "closed"}]}` | – |
 
 - (L13) `create` は、一時の file に書き込み先と、行の書き換えと削除を拒む trigger を作り終えてから、置き場に file が無いときだけ一時の file にその名前を付ける。作りかけの file を置き場に残さない
@@ -81,7 +81,7 @@
 - (L19) `index` は、file が無い logbook の項を消し、閉じた logbook を `--all` が無ければ出さない。読めない項は飛ばし、理由を stderr に 1 行出す (exit code は変えない)
 - (L30) 待つ subcommand (`wait-ack`・`worklist wait`) は、待つ間に logbook が閉じたら、時間切れを待たずに終わる。exit 3 のときも、stdout に成功のときと同じ形の JSON を出し、`closed` で閉じたかを示す
 - (L34) `rows` の `cursor` は、出した行の書き手ごとの最後の番号を持つ。続きを読む呼び出し元は、`cursor` の書き手ごとに `--after <書き手>:<番号>` を渡す。`--after` の無い書き手は最初から出す
-- (L41) `tail` は読み取り専用で開き、acknowledgement や索引の項を付けない。最初に読んだ全行から直近 10 行を出し、同じ読み取りで得た書き手ごとの最大番号を cursor にする。以後は 1 回の読み取り transaction でその時点の書き手を列挙し、書き手ごとの cursor より後の行だけを読む。読み取りごとに、各行を同じ書き手のその行までの最大時刻で並べる。最大時刻が同じなら書き手の名前順、同じ書き手なら番号順に出す。閉じる行はその読み取りの最後に出し、既に閉じている場合も直近 10 行に含める
+- (L41) `tail` は読み取り専用で開き、acknowledgement や索引の項を付けない。最初に読んだ全行から直近 10 行を出す。書き手ごとに、最後に読んだ番号とそこまでの最大時刻を cursor に保持する。以後は 1 回の読み取り transaction でその時点の書き手を列挙し、書き手ごとの cursor より後の行だけを読む。読み取りごとに、各行を同じ書き手のその行までの最大時刻で並べる。最大時刻が同じなら書き手の名前順、同じ書き手なら番号順に出す。閉じる行はその読み取りの最後に出し、既に閉じている場合も直近 10 行に含める。指定した path が別の file を指すようになったと検知したら、差し替え先の行を表示せず exit 1 (`logbook_replaced`)
 - (L42) `tail` は `<ref> <書き手> -> <宛先> <種類> [<引用した本文>]` の形で 1 行ずつ出す。宛先が無ければ `-`、本文が無ければ省く。本文は二重引用符で囲み、改行や端末の制御文字などをエスケープする
 
 見直し条件: 置かない (契約の形の決定で、実挙動の監査が測れる量が無い)
@@ -160,6 +160,7 @@ thread の要素:
 | 符号 | 意味 |
 |---|---|
 | `not_logbook` | logbook として読めない file・無い file・書き込み先のほかの表を持つ file |
+| `logbook_replaced` | `tail` の path が起動時と別の file を指す |
 | `output_error` | `tail` の stdout に書けない |
 | `exists` | `create` の置き場に file が既にある |
 | `unknown_writer` | 書き手か宛先の書き込み先が無い |

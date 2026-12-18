@@ -25,15 +25,26 @@ func tail(path string, stdout io.Writer) error {
 	signal.Notify(brokenPipe, syscall.SIGPIPE)
 	defer signal.Stop(brokenPipe)
 
-	cursor := make(map[string]int64)
+	original, err := statTailFile(path)
+	if err != nil {
+		return err
+	}
+	cursor := make(map[string]logbook.TailPosition)
 	for initial := true; ; initial = false {
+		if err := checkTailFile(path, original); err != nil {
+			return err
+		}
 		rows, err := readTailRows(path, cursor)
+		// 読み取り中に差し替わった場合も、行を表示する前に止める。
+		if fileErr := checkTailFile(path, original); fileErr != nil {
+			return fileErr
+		}
 		if err != nil {
 			return err
 		}
-		// 初回に表示しない行も含め、書き手ごとの最後の番号を覚える。
+		// 初回に表示しない行も含め、書き手ごとの番号と最大時刻を覚える。
 		for _, row := range rows {
-			cursor[row.Writer] = row.ID
+			cursor[row.Writer] = logbook.TailPosition{ID: row.ID, OrderAt: row.OrderAt}
 		}
 		slices.SortStableFunc(rows, compareTailRows)
 		if initial {
@@ -51,7 +62,26 @@ func tail(path string, stdout io.Writer) error {
 	}
 }
 
-func readTailRows(path string, cursor map[string]int64) ([]logbook.TailRow, error) {
+func statTailFile(path string) (os.FileInfo, error) {
+	file, err := os.Stat(path)
+	if err != nil {
+		return nil, &logbook.Error{Code: "not_logbook", Message: fmt.Sprintf("logbook の file を確認できない (%s: %v)", path, err)}
+	}
+	return file, nil
+}
+
+func checkTailFile(path string, original os.FileInfo) error {
+	current, err := statTailFile(path)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(original, current) {
+		return &logbook.Error{Code: "logbook_replaced", Message: fmt.Sprintf("logbook の file が差し替わった: %s", path)}
+	}
+	return nil
+}
+
+func readTailRows(path string, cursor map[string]logbook.TailPosition) ([]logbook.TailRow, error) {
 	book, err := logbook.OpenReadOnly(path)
 	if err != nil {
 		return nil, err

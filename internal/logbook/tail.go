@@ -10,9 +10,15 @@ type TailRow struct {
 	Body    *string
 }
 
+// TailPosition は書き手の最後に読んだ番号と、そこまでの最大時刻。
+type TailPosition struct {
+	ID      int64
+	OrderAt string
+}
+
 // TailRowsAfter は同じ読み取りの時点の全書き手から、cursor より後の行を
 // 書き手名と番号の順で返す。cursor に無い書き手は最初から読む。
-func (b *Book) TailRowsAfter(cursor map[string]int64) ([]TailRow, error) {
+func (b *Book) TailRowsAfter(cursor map[string]TailPosition) ([]TailRow, error) {
 	var rows []TailRow
 	err := b.read(func(t *tx) error {
 		writers, err := b.writers(t.ctx, t.conn)
@@ -30,15 +36,15 @@ func (b *Book) TailRowsAfter(cursor map[string]int64) ([]TailRow, error) {
 	return rows, err
 }
 
-func (t *tx) appendTailRows(rows []TailRow, writer string, after int64) ([]TailRow, error) {
+func (t *tx) appendTailRows(rows []TailRow, writer string, after TailPosition) ([]TailRow, error) {
 	rs, err := t.conn.QueryContext(t.ctx,
-		"SELECT id, at, kind, recipient, body FROM "+tablePrefix+writer+" WHERE id > ? ORDER BY id", after)
+		"SELECT id, at, kind, recipient, body FROM "+tablePrefix+writer+" WHERE id > ? ORDER BY id", after.ID)
 	if err != nil {
 		return nil, err
 	}
 	defer rs.Close()
 
-	var orderAt string
+	orderAt := after.OrderAt
 	for rs.Next() {
 		row := TailRow{Writer: writer}
 		var at string

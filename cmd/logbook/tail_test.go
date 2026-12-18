@@ -141,6 +141,59 @@ func TestTailOnClosedLogbookIncludesClose(t *testing.T) {
 	}
 }
 
+func TestTailCarriesWriterMaxTimeAcrossReads(t *testing.T) {
+	e := newEnv(t)
+	db := e.db("clock.db", "a", "z")
+	conn, err := sql.Open("sqlite", db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.Exec(`INSERT INTO logbook_a (at, kind, recipient, body, header)
+		VALUES ('2026-12-18T00:00:03Z', 'notice', 'z', 'first', '{}')`); err != nil {
+		t.Fatal(err)
+	}
+
+	next, finish, _ := startTail(t, e, db)
+	if got, want := next(), `a:1 a -> z notice "first"`; got != want {
+		t.Fatalf("tail: got %q, want %q", got, want)
+	}
+
+	// 新着を同じ読み取りに含めるため、両方の行を一度に commit する。
+	tx, err := conn.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for _, stmt := range []string{
+		`INSERT INTO logbook_a (at, kind, recipient, body, header)
+			VALUES ('2026-12-18T00:00:00Z', 'notice', 'z', 'clock went backward', '{}')`,
+		`INSERT INTO logbook_z (at, kind, recipient, body, header)
+			VALUES ('2026-12-18T00:00:02Z', 'notice', 'a', 'second writer', '{}')`,
+	} {
+		if _, err := tx.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	e.ok("close", db, "--by", "z")
+
+	for _, want := range []string{
+		`z:1 z -> a notice "second writer"`,
+		`a:2 a -> z notice "clock went backward"`,
+		`z:2 z -> - close ""`,
+	} {
+		if got := next(); got != want {
+			t.Fatalf("tail: got %q, want %q", got, want)
+		}
+	}
+	if got := finish(); got.code != 0 || got.stderr != "" {
+		t.Fatalf("tail after close: %+v", got)
+	}
+}
+
 func TestTailStopsOnInterrupt(t *testing.T) {
 	e := newEnv(t)
 	db := e.db("interrupt.db", "a", "z")
@@ -219,6 +272,27 @@ func TestTailReportsLogbookRemovalWhileFollowing(t *testing.T) {
 	got := finish()
 	if got.code != 1 || decode(t, got.stderr)["error"] != "not_logbook" {
 		t.Fatalf("tail after removal: %+v", got)
+	}
+}
+
+func TestTailReportsLogbookReplacementWhileFollowing(t *testing.T) {
+	e := newEnv(t)
+	db := e.db("original.db", "a")
+	e.ok("record", db, "--from", "a", "--file", e.file("original"))
+	replacement := e.db("replacement.db", "a")
+	e.ok("close", replacement, "--by", "a")
+
+	next, finish, _ := startTail(t, e, db)
+	if got, want := next(), `a:1 a -> - record "original"`; got != want {
+		t.Fatalf("tail: got %q, want %q", got, want)
+	}
+	if err := os.Rename(replacement, db); err != nil {
+		t.Fatal(err)
+	}
+
+	got := finish()
+	if got.code != 1 || decode(t, got.stderr)["error"] != "logbook_replaced" {
+		t.Fatalf("tail after replacement: %+v", got)
 	}
 }
 
