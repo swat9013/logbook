@@ -3,8 +3,8 @@
 ## 1. システム境界
 
 - (B1) 境界の内側は、logbook (message と acknowledgement の記録) と、その行を書く・読む・確かめる操作と、操作を呼ぶ CLI の契約と、logbook の登録の索引にする
-- (B2) 境界の外に居るアクターは、送り手・受け手・送り手の出力を写す script・宛先が退いた行の扱い手の 4 つにする
-- (B31) 人は logbook を直接は使わない
+- (B2) 境界の外に居るアクターは、[usecases.md](usecases.md) の「アクター」に挙げる
+- (B31) 人は端末から `tail` で行を読み取り専用で観察できる。人が送り手・受け手として用件をやり取りする窓口は (B74) が決める
 - (B32) 送り手になれるのは、agent と、logbook を使う仕組みが置く、人に代わって行を書く役である
 - (B33) 受け手になれるのは、agent と、logbook を使う仕組みが置く、人に代わって行を読む役である
 - (B73) logbook は、人に代わって行を読み書きする役に、agent と別の規則を持たない
@@ -36,6 +36,7 @@
 | logbook の置き場 | 外 | (B9) と「7. logbook の単位と置き場」が決める | 双方向 | message・acknowledgement・記録の行・閉じる行 |
 | 仕事の持ち主 (使う側の仕組み) | 外 (アクター) | CLI ((B5)・(B75)) | 双方向 | 持ち主 → logbook: logbook を作る・書き手を足す・記録の行・閉じる行。logbook → 持ち主: 記録の行と message の全行 |
 | 横断して読む者 (worklist handler など) | 外 (アクター) | CLI ((B5)・(B75)) | logbook → 読む者 | 登録の索引に載った、開いている logbook の一覧 |
+| 観察する人 ((B31)) | 外 (アクター) | CLI (`tail`) | logbook → 観察する人 | 全書き手の直近の行と新着の行を人が読む文で表示 |
 | 登録の索引の置き場 | 外 | (B86) が決める | 双方向 | logbook 1 冊ごとの項 (path・label) |
 
 - (B5) logbook の操作は port にしない
@@ -47,7 +48,7 @@
 - (B11) agent を network の endpoint として公開する protocol (A2A など) は採らない
 - (B75) logbook の操作は、Go の単一の binary `logbook` の subcommand だけにする
 - (B76) logbook は、library として読み込む口を持たない
-- (B77) CLI の契約は、subcommand・stdout の JSON・exit code にする。正本は [cli.md](cli.md)
+- (B77) CLI の契約は、subcommand・stdout の形式 (JSON・JSON Lines・人が読む文)・exit code にする。正本は [cli.md](cli.md)
 - (B78) 使い方の文書を binary に埋め込み、`logbook guide` で出す
 - (B79) logbook を MCP server にしない
 - (B80) binary は、OS と arch ごとの release と `go install` で配る

@@ -2,10 +2,8 @@ package main
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"os/signal"
 	"slices"
@@ -22,72 +20,59 @@ const (
 )
 
 func tail(path string, stdout io.Writer) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
 	// stdout の pipe が閉じた場合も、write のエラーとして報告する。
 	brokenPipe := make(chan os.Signal, 1)
 	signal.Notify(brokenPipe, syscall.SIGPIPE)
 	defer signal.Stop(brokenPipe)
 
-	var cursor map[string]int64
-	for ctx.Err() == nil {
-		batch, err := readTailRows(path, cursor)
-		if ctx.Err() != nil {
-			return nil
-		}
+	cursor := make(map[string]int64)
+	for initial := true; ; initial = false {
+		rows, err := readTailRows(path, cursor)
 		if err != nil {
 			return err
 		}
-		rows := batch.Rows
-		slices.SortStableFunc(rows, compareTailRows)
-		if cursor == nil {
-			rows = rows[max(0, len(rows)-tailHistory):]
-			cursor = make(map[string]int64)
-		}
-		// 初回に表示しなかった行や、今回新着が無い書き手の位置も保持する。
-		maps.Copy(cursor, batch.Cursor)
+		// 初回に表示しない行も含め、書き手ごとの最後の番号を覚える。
 		for _, row := range rows {
-			if ctx.Err() != nil {
-				return nil
-			}
+			cursor[row.Writer] = row.ID
+		}
+		slices.SortStableFunc(rows, compareTailRows)
+		if initial {
+			rows = rows[max(0, len(rows)-tailHistory):]
+		}
+		for _, row := range rows {
 			if err := printTailRow(stdout, row); err != nil {
 				return &logbook.Error{Code: "output_error", Message: fmt.Sprintf("tail の出力を書けない: %v", err)}
 			}
 		}
-		if batch.Closed {
+		if len(rows) > 0 && rows[len(rows)-1].Kind == "close" {
 			return nil
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(tailInterval):
-		}
+		time.Sleep(tailInterval)
 	}
-	return nil
 }
 
-func readTailRows(path string, cursor map[string]int64) (*logbook.RowsResult, error) {
+func readTailRows(path string, cursor map[string]int64) ([]logbook.TailRow, error) {
 	book, err := logbook.OpenReadOnly(path)
 	if err != nil {
 		return nil, err
 	}
 	defer book.Close()
-	return book.Rows("", "", cursor)
+	return book.TailRowsAfter(cursor)
 }
 
-func compareTailRows(a, b logbook.Row) int {
-	// rows の書き手・番号順を同じ時刻の表示順に使う。
+func compareTailRows(a, b logbook.TailRow) int {
+	// 同じ時刻では、読み取ったときの書き手・番号順を保つ。
 	switch {
 	case a.Kind == "close" && b.Kind != "close":
 		return 1
 	case a.Kind != "close" && b.Kind == "close":
 		return -1
 	default:
-		return cmp.Compare(a.At, b.At)
+		return cmp.Compare(a.OrderAt, b.OrderAt)
 	}
 }
 
-func printTailRow(stdout io.Writer, row logbook.Row) error {
+func printTailRow(stdout io.Writer, row logbook.TailRow) error {
 	to := "-"
 	if row.To != nil {
 		to = escapeTailField(*row.To)
@@ -96,7 +81,7 @@ func printTailRow(stdout io.Writer, row logbook.Row) error {
 	if row.Body != nil {
 		body = " " + strconv.Quote(*row.Body)
 	}
-	_, err := fmt.Fprintf(stdout, "%s %s -> %s %s%s\n", row.Ref, row.Writer, to, escapeTailField(row.Kind), body)
+	_, err := fmt.Fprintf(stdout, "%s:%d %s -> %s %s%s\n", row.Writer, row.ID, row.Writer, to, escapeTailField(row.Kind), body)
 	return err
 }
 

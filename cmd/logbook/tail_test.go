@@ -3,9 +3,12 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"database/sql"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,12 +28,9 @@ func TestTailShowsRecentRowsAndFollowsThroughClose(t *testing.T) {
 	}
 
 	e.ok("add-writer", db, "--writer", "b")
-	first := e.post(db, "b", "a", "request", "1 行目\n2 行目\r\t\x1b[2J\u202e")
-	if got, want := next(), first+` b -> a request "1 行目\n2 行目\r\t\x1b[2J\u202e"`; got != want {
+	first := e.post(db, "b", "a", "request", "新着")
+	if got, want := next(), first+` b -> a request "新着"`; got != want {
 		t.Fatalf("tail: got %q, want %q", got, want)
-	}
-	if rows := rowsOf(e.ok("unread", db, "--reader", "a")); len(rows) != 13 {
-		t.Fatalf("unread after tail: got %d rows, want 13", len(rows))
 	}
 	last := e.post(db, "z", "a", "reply", "返答")
 	closed := e.ok("close", db, "--by", "a")["ref"].(string)
@@ -42,6 +42,85 @@ func TestTailShowsRecentRowsAndFollowsThroughClose(t *testing.T) {
 	}
 	if got := finish(); got.code != 0 || got.stderr != "" {
 		t.Fatalf("tail after close: %+v", got)
+	}
+}
+
+func TestTailEscapesMultilineBodyAndTerminalControls(t *testing.T) {
+	e := newEnv(t)
+	db := e.db("escape.db", "a", "b")
+	ref := e.post(db, "b", "a", "notice", "1 行目\n2 行目\r\t\x1b[2J\u202e")
+	e.ok("close", db, "--by", "b")
+
+	got := e.run("tail", db)
+	want := ref + ` b -> a notice "1 行目\n2 行目\r\t\x1b[2J\u202e"` + "\n" + `b:2 b -> - close ""` + "\n"
+	if got.code != 0 || got.stdout != want {
+		t.Fatalf("tail: %+v, want stdout %q", got, want)
+	}
+}
+
+func TestTailLeavesObservedNoticeUnread(t *testing.T) {
+	e := newEnv(t)
+	db := e.db("unread.db", "a", "b")
+	ref := e.post(db, "b", "a", "notice", "本文")
+	e.ok("close", db, "--by", "b")
+
+	if got := e.run("tail", db); got.code != 0 {
+		t.Fatalf("tail: %+v", got)
+	}
+	eqList(t, refs(rowsOf(e.ok("unread", db, "--reader", "a"))), []string{ref})
+}
+
+func TestTailDistinguishesAbsentBodyFromEmptyBody(t *testing.T) {
+	e := newEnv(t)
+	db := e.db("body.db", "a", "b")
+	ref := e.post(db, "a", "b", "notice", "")
+	e.ok("ack", db, "--reader", "b", ref)
+	e.ok("close", db, "--by", "b")
+
+	got := e.run("tail", db)
+	want := "a:1 a -> b notice \"\"\nb:1 b -> - ack\nb:2 b -> - close \"\"\n"
+	if got.code != 0 || got.stdout != want {
+		t.Fatalf("tail: %+v, want stdout %q", got, want)
+	}
+}
+
+func TestTailOrdersWritersByTimeWithoutReversingTheirRows(t *testing.T) {
+	e := newEnv(t)
+	db := e.db("order.db", "a", "z")
+	e.post(db, "z", "a", "notice", "earliest")
+	e.post(db, "a", "z", "notice", "first from a")
+	e.post(db, "a", "z", "notice", "clock went backward")
+	e.post(db, "z", "a", "notice", "same second as a")
+	e.ok("close", db, "--by", "z")
+
+	// 固定時刻の fixture を一時 DB に作り、システム時計には触れない。
+	conn, err := sql.Open("sqlite", db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	for _, stmt := range []string{
+		"DROP TRIGGER logbook_a_no_update",
+		"DROP TRIGGER logbook_z_no_update",
+		"UPDATE logbook_a SET at = CASE id WHEN 1 THEN '2026-12-18T00:00:02Z' ELSE '2026-12-18T00:00:00Z' END",
+		"UPDATE logbook_z SET at = CASE id WHEN 1 THEN '2026-12-18T00:00:01Z' WHEN 2 THEN '2026-12-18T00:00:02Z' ELSE '2026-12-18T00:00:00Z' END",
+	} {
+		if _, err := conn.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := e.run("tail", db)
+	want := strings.Join([]string{
+		`z:1 z -> a notice "earliest"`,
+		`a:1 a -> z notice "first from a"`,
+		`a:2 a -> z notice "clock went backward"`,
+		`z:2 z -> a notice "same second as a"`,
+		`z:3 z -> - close ""`,
+		"",
+	}, "\n")
+	if got.code != 0 || got.stdout != want {
+		t.Fatalf("tail: %+v, want stdout %q", got, want)
 	}
 }
 
@@ -71,6 +150,55 @@ func TestTailStopsOnInterrupt(t *testing.T) {
 	interrupt()
 	if got := finish(); got.code != 0 || got.stderr != "" {
 		t.Fatalf("tail after Ctrl+C: %+v", got)
+	}
+}
+
+func TestTailStopsOnInterruptWithBlockedOutput(t *testing.T) {
+	e := newEnv(t)
+	db := e.db("blocked-pipe.db", "a")
+	e.ok("record", db, "--from", "a", "--file", e.file(strings.Repeat("x", 2<<20)))
+
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	if err := reader.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := e.cmd("tail", db)
+	var stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = writer, &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	waited := false
+	defer func() {
+		if !waited {
+			cmd.Process.Kill()
+			<-done
+		}
+	}()
+
+	// 出力が始まったことだけを確かめ、pipe の残りを読まずに中断する。
+	if _, err := io.ReadFull(reader, make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		waited = true
+		if err != nil || stderr.Len() != 0 {
+			t.Fatalf("tail after Ctrl+C: %v, stderr %q", err, stderr.String())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("tail did not exit on Ctrl+C while stdout was blocked")
 	}
 }
 

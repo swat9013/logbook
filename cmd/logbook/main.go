@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/signal"
 	"runtime/debug"
 	"sort"
 	"strconv"
@@ -50,7 +51,27 @@ type exitError struct{ code int }
 func (e *exitError) Error() string { return fmt.Sprintf("exit %d", e.code) }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "tail" {
+		os.Exit(runTailUntilInterrupt(args))
+	}
+	os.Exit(run(args, os.Stdout, os.Stderr))
+}
+
+func runTailUntilInterrupt(args []string) int {
+	interrupt := make(chan os.Signal, 1)
+	signal.Notify(interrupt, os.Interrupt)
+	defer signal.Stop(interrupt)
+
+	// stdout の書き込みが詰まっても、CLI は Ctrl+C で終了できる。
+	done := make(chan int, 1)
+	go func() { done <- run(args, os.Stdout, os.Stderr) }()
+	select {
+	case <-interrupt:
+		return 0
+	case code := <-done:
+		return code
+	}
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
