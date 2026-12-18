@@ -1,6 +1,6 @@
 # worklist
 
-コマンド一覧は `logbook worklist --help`、個別の構文と例は `logbook help worklist <command>` で表示する。
+コマンド一覧は `logbook worklist -h`・`logbook worklist --help`・`logbook help worklist` で表示する。個別の構文と例は `logbook help worklist <command>` または `logbook worklist <command> --help` で表示する。
 
 人に宛てた問いと依頼 (work item)、人に宛てた知らせ (notification) を logbook の行として積み、人は worklist handler (問いと依頼を表示し、人の答えと応えを行にして返す画面) で答える。会話の画面が流れても、端末を離れても、人は問いを見つけて答えられる。この文書が持つのは、出し手 (問い・依頼・知らせを書く agent) の手順・worklist handler が守る規則・人に見せる本文の書き方。何を問い・頼み・知らせるかは使う側の仕組みが決める。
 

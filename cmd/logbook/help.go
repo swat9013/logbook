@@ -4,7 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+
+	"github.com/swat9013/logbook/internal/logbook"
 )
 
 var errHelp = errors.New("ヘルプを表示する")
@@ -18,6 +23,7 @@ type helpGroup struct {
 	commands []helpCommand
 }
 
+// 引数を変えるときは、パーサーと合わせてヘルプの構文も更新する。
 var rootHelp = []helpGroup{
 	{"DB を探す・用意する", []helpCommand{
 		{"index", "[--all]", "登録済み DB の絶対 path を一覧する", "logbook index\nlogbook index --all"},
@@ -135,8 +141,14 @@ func writeHelp(stdout io.Writer, topic []string) error {
 			fmt.Fprintln(&out, "  "+example)
 		}
 	}
-	_, err := io.WriteString(stdout, out.String())
-	return err
+	// stdout の pipe が閉じた場合も、write のエラーとして報告する。
+	brokenPipe := make(chan os.Signal, 1)
+	signal.Notify(brokenPipe, syscall.SIGPIPE)
+	defer signal.Stop(brokenPipe)
+	if _, err := io.WriteString(stdout, out.String()); err != nil {
+		return &logbook.Error{Code: "output_error", Message: fmt.Sprintf("ヘルプの出力を書けない: %v", err)}
+	}
+	return nil
 }
 
 func writeHelpGroups(out *strings.Builder, groups []helpGroup) {

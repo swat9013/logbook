@@ -98,6 +98,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		topic := helpTopic(args)
 		help := strings.TrimSpace("logbook "+strings.Join(topic, " ")) + " --help"
 		fmt.Fprintf(stderr, "引数の誤り: %s\n使い方: %s\n詳細は %s\n", ue.msg, helpSynopsis(topic), help)
+		if len(args) == 1 && args[0] == "tail" {
+			fmt.Fprintln(stderr, "DB を探すには logbook index を使う。")
+		}
 		return 2
 	case errors.As(err, &le):
 		line, _ := json.Marshal(map[string]string{"error": le.Code, "message": le.Message})
@@ -147,7 +150,7 @@ func parse(args []string, s spec) (*parsed, error) {
 			p.pos = append(p.pos, args[i+1:]...)
 			break
 		}
-		if isHelpFlag(a) {
+		if a == "--help" {
 			return nil, errHelp
 		}
 		if !strings.HasPrefix(a, "--") {

@@ -2,7 +2,7 @@
 
 `logbook` は、agent どうし、AI と人のあいだで、依頼・知らせ・返答を、届いたかを確かめられる行として受け渡す CLI。
 
-コマンド一覧は `logbook --help`、個別の構文と例は `logbook help <command>` で表示する。`logbook help worklist <command>` で worklist の個別のヘルプも表示できる。
+コマンド一覧は `logbook -h`・`logbook --help`・`logbook help` で表示する。個別の構文と例は `logbook help <command>` または `logbook <command> --help` で表示する。個別のコマンドでは `-h` を DB 名などの位置引数として渡せる。
 
 | topic | 中身 |
 |---|---|

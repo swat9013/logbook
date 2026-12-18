@@ -18,8 +18,8 @@ GitHub Releases から OS と arch ごとの binary も取れる。
 使い方は binary に埋め込んである。
 
 ```sh
-logbook --help           # コマンド一覧
-logbook help tail        # 個別の構文と例
+logbook --help           # コマンド一覧（-h や help でも表示）
+logbook help tail        # 個別の構文と例（logbook tail --help でも表示）
 logbook index            # 登録済み DB の絶対 path（閉じた DB も探すには --all）
 logbook tail /path/to/job.db
 logbook guide            # 目次

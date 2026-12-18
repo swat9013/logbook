@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,7 +43,11 @@ func TestCommandHelpNeedsNoDBAndShowsUsage(t *testing.T) {
 				!strings.Contains(got.stdout, "例:") {
 				t.Fatalf("help %s: %+v", topic, got)
 			}
-			for _, flag := range []string{"-h", "--help"} {
+			flags := []string{"--help"}
+			if topic == "worklist" || topic == "help" {
+				flags = append(flags, "-h")
+			}
+			for _, flag := range flags {
 				if alias := e.run(append(path, flag)...); alias != got {
 					t.Errorf("%s %s: %+v (want %+v)", topic, flag, alias, got)
 				}
@@ -76,6 +81,63 @@ func TestCommandHelpNeedsNoDBAndShowsUsage(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(e.state); err != nil || len(entries) != 0 {
 		t.Fatalf("help touched the index: %v, %v", entries, err)
+	}
+}
+
+func TestShortHelpSpellingRemainsAValidDBName(t *testing.T) {
+	e := newEnv(t)
+	for _, args := range [][]string{
+		{"create", "-h", "--writer", "agent"},
+		{"record", "-h", "--from", "agent", "--file", e.file("本文")},
+		{"rows", "-h"},
+	} {
+		cmd := e.cmd(args...)
+		cmd.Dir = e.dir
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		got := decode(t, string(out))
+		if args[0] == "rows" {
+			rows := rowsOf(got)
+			if len(rows) != 1 || rows[0]["body"] != "本文" {
+				t.Fatalf("rows -h: %v", rows)
+			}
+		}
+	}
+	if got := e.ok("version")["contract"]; got != float64(1) {
+		t.Fatalf("contract: %v", got)
+	}
+}
+
+func TestHelpReportsOutputError(t *testing.T) {
+	e := newEnv(t)
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader.Close()
+	defer writer.Close()
+	for _, args := range [][]string{{"-h"}, {"help", "tail"}, {"worklist", "ask", "--help"}} {
+		cmd := e.cmd(args...)
+		cmd.Stdout = writer
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 {
+			t.Errorf("%v: %v, stderr %q", args, err, stderr.String())
+			continue
+		}
+		got := decode(t, stderr.String())
+		if got["error"] != "output_error" || !strings.Contains(got["message"].(string), "ヘルプの出力を書けない") {
+			t.Errorf("%v: %v", args, got)
+		}
+	}
+}
+
+func TestTailWithoutDBShowsHowToFindOne(t *testing.T) {
+	e := newEnv(t)
+	if got := e.run("tail"); got.code != 2 || got.stdout != "" || !strings.Contains(got.stderr, "logbook index") {
+		t.Fatalf("tail: %+v", got)
 	}
 }
 
