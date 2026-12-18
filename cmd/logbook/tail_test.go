@@ -579,6 +579,132 @@ func TestTailWithoutDBFollowsReregistrationAtSamePath(t *testing.T) {
 	}
 }
 
+func TestTailWithoutDBFollowsReplacementRegisteredOverExistingEntry(t *testing.T) {
+	e := newEnv(t)
+	other := newEnv(t)
+	db := e.db("reused.db", "a")
+	replacement := other.db("replacement.db", "a")
+	other.ok("record", replacement, "--from", "a", "--file", other.file("replacement history"))
+	e.ok("record", db, "--from", "a", "--file", e.file("original"))
+	next, finish, interrupt := startTail(t, e)
+	assertTailRow(t, next(), db, `a:1 a -> - record "original"`)
+	e.ok("close", db, "--by", "a")
+	assertTailRow(t, next(), db, `a:2 a -> - close ""`)
+
+	if err := os.Rename(db, db+".old"); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Remove(db + suffix); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(replacement, db); err != nil {
+		t.Fatal(err)
+	}
+	e.ok("register", db)
+	assertTailRow(t, next(), db, `a:1 a -> - record "replacement history"`)
+	e.ok("record", db, "--from", "a", "--file", e.file("replacement new row"))
+	assertTailRow(t, next(), db, `a:2 a -> - record "replacement new row"`)
+	interrupt()
+	if got := finish(); got.code != 0 || got.stderr != "" {
+		t.Fatalf("tail after register of replacement: %+v", got)
+	}
+}
+
+func TestTailWithoutDBDoesNotReplaySameFileAfterRegister(t *testing.T) {
+	e := newEnv(t)
+	open := e.db("open.db", "a")
+	closed := e.db("closed.db", "a")
+	e.ok("record", open, "--from", "a", "--file", e.file("original"))
+	e.ok("close", closed, "--by", "a")
+	next, finish, interrupt := startTail(t, e)
+	assertTailRow(t, next(), open, `a:1 a -> - record "original"`)
+
+	e.ok("register", open, "--label", "renamed")
+	e.ok("register", open)
+	e.ok("register", closed, "--label", "closed and renamed")
+	// The new book proves tail has seen the registration updates.
+	barrier := e.db("barrier.db", "a")
+	e.ok("record", barrier, "--from", "a", "--file", e.file("registrations seen"))
+	assertTailRow(t, next(), barrier, `a:1 a -> - record "registrations seen"`)
+	e.ok("record", open, "--from", "a", "--file", e.file("continued"))
+	assertTailRow(t, next(), open, `a:2 a -> - record "continued"`)
+	interrupt()
+	if got := finish(); got.code != 0 || got.stderr != "" {
+		t.Fatalf("tail after register of the same files: %+v", got)
+	}
+}
+
+func TestTailWithoutDBDoesNotTreatLabelUpdateAsRegistrationOfReplacement(t *testing.T) {
+	e := newEnv(t)
+	other := newEnv(t)
+	db := e.db("reused.db", "a")
+	replacement := other.db("replacement.db", "a")
+	other.ok("record", replacement, "--from", "a", "--file", other.file("unregistered replacement"))
+	e.ok("record", db, "--from", "a", "--file", e.file("original"))
+	cmd := e.cmd("tail")
+	next, finish, interrupt := startTailCommand(t, cmd, 10*time.Second)
+	assertTailRow(t, next(), db, `a:1 a -> - record "original"`)
+	e.ok("close", db, "--by", "a")
+	assertTailRow(t, next(), db, `a:2 a -> - close ""`)
+
+	// Keep tail from refreshing the index until the label and path have both changed.
+	if err := cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	e.ok("register", db, "--label", "renamed")
+	if err := os.Rename(db, db+".old"); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Remove(db + suffix); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(replacement, db); err != nil {
+		t.Fatal(err)
+	}
+	barrier := e.db("barrier.db", "a")
+	e.ok("record", barrier, "--from", "a", "--file", e.file("registrations seen"))
+	if err := cmd.Process.Signal(syscall.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	assertTailRow(t, next(), barrier, `a:1 a -> - record "registrations seen"`)
+	interrupt()
+	if got := finish(); got.code != 0 {
+		t.Fatalf("tail after unregistered replacement: %+v", got)
+	}
+}
+
+func TestTailWithoutDBRecoversUnreadableBookReplacedBeforeFirstRead(t *testing.T) {
+	e := newEnv(t)
+	db := e.db("restored.db", "a")
+	anchor := e.db("anchor.db", "a")
+	e.ok("record", db, "--from", "a", "--file", e.file("backup history"))
+	e.ok("record", anchor, "--from", "a", "--file", e.file("ready"))
+	if err := os.Rename(db, db+".backup"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(db, []byte("invalid SQLite"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	next, finish, interrupt := startTail(t, e)
+	assertTailRow(t, next(), anchor, `a:1 a -> - record "ready"`)
+
+	if err := os.Rename(db+".backup", db); err != nil {
+		t.Fatal(err)
+	}
+	// Allow the first successful snapshot to establish the recovered cursor.
+	time.Sleep(time.Second)
+	e.ok("record", db, "--from", "a", "--file", e.file("after restore"))
+	assertTailRow(t, next(), db, `a:2 a -> - record "after restore"`)
+	interrupt()
+	if got := finish(); got.code != 0 || strings.Count(got.stderr, "\n") != 1 || strings.Contains(got.stderr, "差し替わった") {
+		t.Fatalf("tail after restoration: %+v", got)
+	}
+}
+
 func TestTailWithoutDBRetriesInitialIndexRead(t *testing.T) {
 	e := newEnv(t)
 	closed := e.db("closed.db", "a")

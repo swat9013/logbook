@@ -158,7 +158,7 @@
 - (B91) CLI は、作った logbook を登録の索引に載せる
 - (B92) 登録の索引は `${XDG_STATE_HOME:-~/.local/state}/logbook/index/` に置く
 - (B93) 登録の索引は、logbook 1 冊ごとに 1 file の項を持つ
-- (B94) 索引の項は、logbook の絶対 path と label (人に見せる仕事の名前) と作った時刻、同じ path への新たな登録を区別する識別子を持ち、行を写さない
+- (B94) 索引の項は、logbook の絶対 path と label (人に見せる仕事の名前) と作った時刻、同じ path への新たな登録を区別する識別子を持つ。明示的に登録した項は、そのときの file の識別情報も持つ。索引の項は行を写さない
 - (B95) 索引を読む操作は、閉じた logbook と、file が無い logbook を出さない
 - (B96) 索引を読む操作は、file が無い logbook の項を消す
 - (B97) CLI の `create` で作っていない logbook は、`register` で索引に載せる

@@ -6,7 +6,7 @@
 ## 決定
 
 - CLI は、`create` で作った logbook を `${XDG_STATE_HOME:-~/.local/state}/logbook/index/` の索引に、logbook 1 冊ごとに 1 file の項として載せる
-- 項は logbook の絶対 path・label・作った時刻・登録の識別子を持つ。識別子は横断 `tail` が同じ path への新たな登録を区別するために使う。識別子が無い旧形式の項では作った時刻で区別する
+- 項は logbook の絶対 path・label・作った時刻・登録の識別子を持つ。識別子は横断 `tail` が同じ path への新たな登録を区別するために使う。識別子が無い旧形式の項では作った時刻で区別する。明示的な登録にはその時点の file の識別情報を持たせ、同じ file の登録更新と別の file の登録を区別する
 - 索引を読む操作 (`logbook index`・`logbook worklist pending --all`) は、閉じた logbook と file が無い logbook を出さず、file が無い logbook の項を消す
 - `create` で作っていない logbook は `register` で載せる
 

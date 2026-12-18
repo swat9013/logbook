@@ -17,10 +17,17 @@ import (
 
 // Entry は登録の索引の項 (L31)。label は logbook の file に置かず、項にだけ持つ。
 type Entry struct {
-	Path         string  `json:"path"`
-	Label        *string `json:"label"`
-	CreatedAt    string  `json:"created_at"`
-	Registration string  `json:"registration,omitempty"`
+	Path           string  `json:"path"`
+	Label          *string `json:"label"`
+	CreatedAt      string  `json:"created_at"`
+	Registration   string  `json:"registration,omitempty"`
+	RegisteredFile string  `json:"registered_file,omitempty"`
+}
+
+// IndexFileID identifies a file on this machine even when its name changes.
+func IndexFileID(file os.FileInfo) string {
+	stat := file.Sys().(*syscall.Stat_t)
+	return fmt.Sprintf("%d:%d", stat.Dev, stat.Ino)
 }
 
 // newIndexEntry gives each new registration an identity independent of its displayed timestamp.
@@ -101,15 +108,27 @@ func LabelOf(abs string) *string {
 
 // Register は create で作っていない logbook を索引に載せる。label を省くと、項の label を保つ。
 func Register(path string, label *string) (*Entry, error) {
-	b, err := Open(path)
+	abs, err := AbsPath(path)
+	if err != nil {
+		return nil, fail("not_logbook", "path を解けない (%s: %v)", path, err)
+	}
+	file, err := os.Stat(abs)
+	if err != nil {
+		return nil, fail("not_logbook", "logbook の file が無い: %s", abs)
+	}
+	b, err := Open(abs)
 	if err != nil {
 		return nil, err
 	}
 	defer b.Close()
+	current, err := os.Stat(b.Path)
+	if err != nil || !os.SameFile(file, current) {
+		return nil, fail("not_logbook", "登録中に logbook の file が変わった: %s", b.Path)
+	}
 	e := newIndexEntry(b.Path, label)
+	e.RegisteredFile = IndexFileID(file)
 	if old, err := readEntry(b.Path); err == nil && old != nil {
 		e.CreatedAt = old.CreatedAt
-		e.Registration = old.Registration
 		if label == nil {
 			e.Label = old.Label
 		}

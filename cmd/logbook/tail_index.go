@@ -25,21 +25,24 @@ type indexedTailRow struct {
 }
 
 type indexedTailBook struct {
-	path     string
-	file     os.FileInfo
-	book     *logbook.Book
-	cursor   map[string]logbook.TailPosition
-	version  int64
-	initial  bool
-	warned   string
-	nextPoll time.Time
+	path           string
+	registration   string
+	registeredFile string
+	file           os.FileInfo
+	book           *logbook.Book
+	cursor         map[string]logbook.TailPosition
+	version        int64
+	initial        bool
+	closed         bool
+	warned         string
+	nextPoll       time.Time
 }
 
 func tailIndex(stdout, stderr io.Writer) error {
 	stop := notifyBrokenTailPipe()
 	defer stop()
 
-	seen := make(map[string]string)
+	seen := make(map[string]*indexedTailBook)
 	active := make(map[string]*indexedTailBook)
 	defer func() {
 		for _, book := range active {
@@ -61,14 +64,25 @@ func tailIndex(stdout, stderr io.Writer) error {
 				if registration == "" {
 					registration = entry.CreatedAt
 				}
-				if previous, ok := seen[entry.Path]; !ok || previous != registration {
-					seen[entry.Path] = registration
-					if book := active[entry.Path]; book != nil {
+				book := seen[entry.Path]
+				if book != nil && book.registration == registration {
+					continue
+				}
+				if book == nil || book.file == nil || logbook.IndexFileID(book.file) != entry.RegisteredFile {
+					if book != nil {
 						book.disconnect()
 					}
-					active[entry.Path] = &indexedTailBook{
+					book = &indexedTailBook{
 						path: entry.Path, initial: firstSnapshot, cursor: make(map[string]logbook.TailPosition),
 					}
+					if !firstSnapshot {
+						book.registeredFile = entry.RegisteredFile
+					}
+				}
+				book.registration = registration
+				seen[entry.Path] = book
+				if !book.closed {
+					active[entry.Path] = book
 				}
 			}
 		}
@@ -110,7 +124,9 @@ func tailIndex(stdout, stderr io.Writer) error {
 				rows = append(rows, indexedTailRow{path: path, TailRow: row})
 			}
 			if closed {
+				book.closed = true
 				book.disconnect()
+				book.cursor = nil
 				delete(active, path)
 			} else if !connected {
 				if connections >= tailIndexConnectionLimit {
@@ -161,17 +177,20 @@ func warnTailIndex(stderr io.Writer, path string, err error) {
 }
 
 func (b *indexedTailBook) poll(history int) ([]logbook.TailRow, bool, error) {
-	if b.file == nil {
-		file, err := statTailFile(b.path)
+	file := b.file
+	if file == nil {
+		var err error
+		file, err = statTailFile(b.path)
 		if err != nil {
 			return nil, false, err
 		}
 		if !file.Mode().IsRegular() {
 			return nil, false, fmt.Errorf("logbook の file は通常ファイルである必要がある")
 		}
-		b.file = file
-	}
-	if err := checkTailFile(b.path, b.file); err != nil {
+		if b.registeredFile != "" && logbook.IndexFileID(file) != b.registeredFile {
+			return nil, false, &logbook.Error{Code: "logbook_replaced", Message: fmt.Sprintf("登録した logbook の file が差し替わった: %s", b.path)}
+		}
+	} else if err := checkTailFile(b.path, file); err != nil {
 		return nil, false, err
 	}
 	connected := b.book != nil
@@ -195,12 +214,17 @@ func (b *indexedTailBook) poll(history int) ([]logbook.TailRow, bool, error) {
 	} else {
 		rows, err = b.book.TailRowsAfter(b.cursor)
 	}
-	if fileErr := checkTailFile(b.path, b.file); fileErr != nil {
-		return nil, false, fileErr
-	}
 	if err != nil {
 		return nil, false, err
 	}
+	if fileErr := checkTailFile(b.path, file); fileErr != nil {
+		if b.file == nil && b.registeredFile == "" {
+			// The next poll may establish the first snapshot from the restored file.
+			return nil, false, fmt.Errorf("初回の読み取り中に logbook の file が変わった: %v", fileErr)
+		}
+		return nil, false, fileErr
+	}
+	b.file = file
 	b.initial = false
 	if positions != nil {
 		b.cursor = positions
