@@ -1,22 +1,31 @@
 package logbook
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 )
 
 // Entry は登録の索引の項 (L31)。label は logbook の file に置かず、項にだけ持つ。
 type Entry struct {
-	Path      string  `json:"path"`
-	Label     *string `json:"label"`
-	CreatedAt string  `json:"created_at"`
+	Path         string  `json:"path"`
+	Label        *string `json:"label"`
+	CreatedAt    string  `json:"created_at"`
+	Registration string  `json:"registration,omitempty"`
+}
+
+// newIndexEntry gives each new registration an identity independent of its displayed timestamp.
+func newIndexEntry(path string, label *string) Entry {
+	return Entry{Path: path, Label: label, CreatedAt: now(), Registration: rand.Text()}
 }
 
 // IndexDir は登録の索引の置き場 (L10)。
@@ -46,7 +55,7 @@ func readEntry(abs string) (*Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := os.ReadFile(p)
+	raw, err := readIndexFile(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -97,9 +106,10 @@ func Register(path string, label *string) (*Entry, error) {
 		return nil, err
 	}
 	defer b.Close()
-	e := Entry{Path: b.Path, Label: label, CreatedAt: now()}
+	e := newIndexEntry(b.Path, label)
 	if old, err := readEntry(b.Path); err == nil && old != nil {
 		e.CreatedAt = old.CreatedAt
+		e.Registration = old.Registration
 		if label == nil {
 			e.Label = old.Label
 		}
@@ -152,7 +162,7 @@ func readIndexEntries(warn func(path string, err error)) ([]indexEntryFile, erro
 			continue
 		}
 		p := filepath.Join(dir, n.Name())
-		raw, err := os.ReadFile(p)
+		raw, err := readIndexFile(p)
 		if err != nil {
 			warn(p, err)
 			continue
@@ -169,6 +179,23 @@ func readIndexEntries(warn func(path string, err error)) ([]indexEntryFile, erro
 		entries = append(entries, indexEntryFile{entry: e, path: p})
 	}
 	return entries, nil
+}
+
+// Open with O_NONBLOCK so replacement with a FIFO cannot stall the reader.
+func readIndexFile(path string) ([]byte, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("索引の項は通常ファイルである必要がある")
+	}
+	return io.ReadAll(file)
 }
 
 // Index は索引の logbook を返す (L19)。file が無い logbook の項を消し、閉じた logbook は all が無ければ出さない。

@@ -33,7 +33,8 @@ func (b *Book) TailDataVersion() (int64, error) {
 
 // RecentOpenTailRows は起動時の 1 回の snapshot から、各書き手の末尾を返す。
 // 閉じている DB は行を返さない。
-func (b *Book) RecentOpenTailRows(limit int) (rows []TailRow, closed bool, err error) {
+// limit が 0 のときは行を表示せず、各書き手の末尾を cursor にできる。
+func (b *Book) RecentOpenTailRows(limit int) (rows []TailRow, positions map[string]TailPosition, closed bool, err error) {
 	err = b.read(func(t *tx) error {
 		writers, err := b.writers(t.ctx, t.conn)
 		if err != nil {
@@ -51,10 +52,15 @@ func (b *Book) RecentOpenTailRows(limit int) (rows []TailRow, closed bool, err e
 				return nil
 			}
 		}
+		positions = make(map[string]TailPosition, len(writers))
 		for _, writer := range writers {
 			before, err := t.positionBeforeTailHistory(writer, limit)
 			if err != nil {
 				return err
+			}
+			positions[writer] = before
+			if limit == 0 {
+				continue
 			}
 			rows, err = t.appendTailRows(rows, writer, before)
 			if err != nil {
@@ -63,7 +69,7 @@ func (b *Book) RecentOpenTailRows(limit int) (rows []TailRow, closed bool, err e
 		}
 		return nil
 	})
-	return rows, closed, err
+	return rows, positions, closed, err
 }
 
 func (t *tx) positionBeforeTailHistory(writer string, limit int) (TailPosition, error) {

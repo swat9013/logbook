@@ -40,7 +40,10 @@ func fail(code, format string, a ...any) *Error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, a...)}
 }
 
-const tablePrefix = "logbook_"
+const (
+	tablePrefix        = "logbook_"
+	defaultBusyTimeout = 5 * time.Second
+)
 
 var (
 	writerRe = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -71,8 +74,9 @@ func now() string { return time.Now().UTC().Format("2006-01-02T15:04:05Z") }
 
 // Book は開いた logbook。
 type Book struct {
-	Path string
-	db   *sql.DB
+	Path        string
+	db          *sql.DB
+	busyTimeout time.Duration
 }
 
 // Close は file を閉じる。
@@ -95,8 +99,8 @@ func AbsPath(path string) (string, error) {
 }
 
 // openDB は path を URI の path として escape して開く (path の ?・#・% を URI の記号として読ませない)。
-func openDB(path string, mode string) (*sql.DB, error) {
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=" + mode + "&_pragma=busy_timeout(5000)"}
+func openDB(path, mode string, busyTimeout time.Duration) (*sql.DB, error) {
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: fmt.Sprintf("mode=%s&_pragma=busy_timeout(%d)", mode, busyTimeout.Milliseconds())}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, err
@@ -107,15 +111,20 @@ func openDB(path string, mode string) (*sql.DB, error) {
 
 // Open は logbook を開く。無い file・logbook でない file・書き込み先のほかの表を持つ file は not_logbook。
 func Open(path string) (*Book, error) {
-	return openBook(path, "rw")
+	return openBook(path, "rw", defaultBusyTimeout)
 }
 
 // OpenReadOnly は logbook を読み取り専用で開く。
 func OpenReadOnly(path string) (*Book, error) {
-	return openBook(path, "ro")
+	return openBook(path, "ro", defaultBusyTimeout)
 }
 
-func openBook(path, mode string) (*Book, error) {
+// OpenReadOnlyForPolling は横断 tail 用に、lock が空くまで待たずに開く。
+func OpenReadOnlyForPolling(path string) (*Book, error) {
+	return openBook(path, "ro", 0)
+}
+
+func openBook(path, mode string, busyTimeout time.Duration) (*Book, error) {
 	abs, err := AbsPath(path)
 	if err != nil {
 		return nil, fail("not_logbook", "path を解けない (%s: %v)", path, err)
@@ -124,11 +133,11 @@ func openBook(path, mode string) (*Book, error) {
 	if err != nil || !fi.Mode().IsRegular() {
 		return nil, fail("not_logbook", "logbook の file が無い: %s", abs)
 	}
-	db, err := openDB(abs, mode)
+	db, err := openDB(abs, mode, busyTimeout)
 	if err != nil {
 		return nil, fail("not_logbook", "logbook として開けない (%s: %v)", abs, err)
 	}
-	b := &Book{Path: abs, db: db}
+	b := &Book{Path: abs, db: db, busyTimeout: busyTimeout}
 	if _, err := b.writers(context.Background(), db); err != nil {
 		db.Close()
 		return nil, err
@@ -178,6 +187,9 @@ func (b *Book) dbError(err error) error {
 	}
 	var se *sqlite.Error
 	if errors.As(err, &se) && (se.Code()&0xff == 5 || se.Code()&0xff == 6) {
+		if b.busyTimeout == 0 {
+			return fail("busy", "logbook の lock を取れなかった (%s)", b.Path)
+		}
 		return fail("busy", "logbook の lock を 5 秒待っても取れなかった (%s)。同じ鍵で書き直せる", b.Path)
 	}
 	return fail("not_logbook", "logbook として読めない (%s: %v)", b.Path, err)

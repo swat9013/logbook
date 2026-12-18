@@ -105,11 +105,11 @@ func Create(path string, writers []string, label *string, setup func(t *tx) erro
 		return "", false, argErr("file を置けない (%s: %v)", abs, err)
 	}
 	entry, err := readEntry(abs)
-	createdAt := now()
+	registration := newIndexEntry(abs, label)
 	if err == nil && entry != nil {
-		createdAt = entry.CreatedAt
+		registration.CreatedAt = entry.CreatedAt
 	}
-	if err := writeEntry(Entry{Path: abs, Label: label, CreatedAt: createdAt}); err != nil {
+	if err := writeEntry(registration); err != nil {
 		return "", false, err
 	}
 	return abs, true, nil
@@ -119,12 +119,12 @@ func build(tmp string, writers []string, setup func(t *tx) error) error {
 	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
 		_ = os.Remove(tmp + suffix)
 	}
-	db, err := openDB(tmp, "rwc")
+	db, err := openDB(tmp, "rwc", defaultBusyTimeout)
 	if err != nil {
 		return argErr("一時の file を作れない (%s: %v)", tmp, err)
 	}
 	defer db.Close()
-	b := &Book{Path: tmp, db: db}
+	b := &Book{Path: tmp, db: db, busyTimeout: defaultBusyTimeout}
 	if _, err := db.ExecContext(context.Background(), "PRAGMA journal_mode=WAL"); err != nil {
 		return argErr("一時の file を作れない (%s: %v)", tmp, err)
 	}
@@ -166,14 +166,15 @@ func existing(abs string, writers []string, label *string, same func(b *Book) (b
 		}
 	}
 	entry, err := readEntry(abs)
-	createdAt := now()
+	registration := newIndexEntry(abs, label)
 	if err == nil && entry != nil {
 		if !eqStr(entry.Label, label) {
 			return fail("exists", "label の違う logbook が既にある: %s", abs)
 		}
-		createdAt = entry.CreatedAt
+		registration.CreatedAt = entry.CreatedAt
+		registration.Registration = entry.Registration
 	}
-	return writeEntry(Entry{Path: abs, Label: label, CreatedAt: createdAt})
+	return writeEntry(registration)
 }
 
 // AddWriter は作った後の logbook に書き手を足す。どれかが既にあれば、どれも足さない。

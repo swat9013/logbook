@@ -4,12 +4,16 @@ import (
 	"bufio"
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -356,12 +360,23 @@ func TestTailWithoutDBShowsTenRowsAcrossOpenBooks(t *testing.T) {
 			t.Fatalf("tail: got %q, want %q", got, want)
 		}
 	}
-	e.ok("add-writer", second, "--writer", "c")
-	ref := e.post(second, "c", "a", "notice", "still unread")
-	if got, want := next(), strconv.Quote(canonicalTailPath(t, second))+" "+ref+` c -> a notice "still unread"`; got != want {
-		t.Fatalf("tail: got %q, want %q", got, want)
+	interrupt()
+	if got := finish(); got.code != 0 || got.stderr != "" {
+		t.Fatalf("tail after Ctrl+C: %+v", got)
 	}
-	eqList(t, refs(rowsOf(e.ok("unread", second, "--reader", "a"))), []string{ref})
+}
+
+func TestTailWithoutDBFollowsNewWriterAndLeavesNoticeUnread(t *testing.T) {
+	e := newEnv(t)
+	db := e.db("registered.db", "a")
+	e.ok("record", db, "--from", "a", "--file", e.file("ready"))
+	next, finish, interrupt := startTail(t, e)
+	assertTailRow(t, next(), db, `a:1 a -> - record "ready"`)
+
+	e.ok("add-writer", db, "--writer", "c")
+	ref := e.post(db, "c", "a", "notice", "still unread")
+	assertTailRow(t, next(), db, ref+` c -> a notice "still unread"`)
+	eqList(t, refs(rowsOf(e.ok("unread", db, "--reader", "a"))), []string{ref})
 	interrupt()
 	if got := finish(); got.code != 0 || got.stderr != "" {
 		t.Fatalf("tail after Ctrl+C: %+v", got)
@@ -401,7 +416,14 @@ func TestTailWithoutDBIsolatesBrokenBooksAndKeepsTheirRegistrations(t *testing.T
 	next, finish, interrupt := startTail(t, e)
 	assertTailRow(t, next(), healthy, `a:1 a -> b notice "ready"`)
 
-	if err := os.Remove(missing); err != nil {
+	if err := os.Rename(missing, missing+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(replaced, replaced+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	brokenContents, err := os.ReadFile(broken)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(broken, []byte("invalid SQLite"), 0o600); err != nil {
@@ -428,9 +450,211 @@ func TestTailWithoutDBIsolatesBrokenBooksAndKeepsTheirRegistrations(t *testing.T
 			t.Errorf("tail warned about %q %d times: %q", db, count, got.stderr)
 		}
 	}
-	entries, err := os.ReadDir(filepath.Join(e.state, "logbook", "index"))
-	if err != nil || len(entries) != 4 {
-		t.Fatalf("tail changed the registrations: %v, %v", entries, err)
+	for _, db := range []string{missing, replaced} {
+		if err := os.Rename(db+".saved", db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(broken, brokenContents, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	listed := e.ok("index")["logbooks"].([]any)
+	var paths []string
+	for _, entry := range listed {
+		paths = append(paths, entry.(map[string]any)["path"].(string))
+	}
+	slices.Sort(paths)
+	want := []string{missing, replaced, broken, canonicalTailPath(t, healthy)}
+	slices.Sort(want)
+	eqList(t, paths, want)
+}
+
+func TestTailWithoutDBReadsLegacyRegistration(t *testing.T) {
+	e := newEnv(t)
+	db := e.db("legacy.db", "a")
+	e.ok("record", db, "--from", "a", "--file", e.file("legacy book"))
+	dir := filepath.Join(e.state, "logbook", "index")
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("expected one registration: %v, %v", entries, err)
+	}
+	item := filepath.Join(dir, entries[0].Name())
+	entry, err := json.Marshal(map[string]any{
+		"path":       canonicalTailPath(t, db),
+		"label":      nil,
+		"created_at": "2026-01-01T00:00:00Z",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(item, entry, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	next, finish, interrupt := startTail(t, e)
+	assertTailRow(t, next(), db, `a:1 a -> - record "legacy book"`)
+	interrupt()
+	if got := finish(); got.code != 0 || got.stderr != "" {
+		t.Fatalf("tail with a legacy registration: %+v", got)
+	}
+}
+
+func TestTailWithoutDBSkipsFIFOIndexEntry(t *testing.T) {
+	e := newEnv(t)
+	db := e.db("healthy.db", "a")
+	e.ok("record", db, "--from", "a", "--file", e.file("ready"))
+	fifo := filepath.Join(e.state, "logbook", "index", "fifo.json")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	next, finish, interrupt := startTailWithTimeout(t, e, 3*time.Second)
+	assertTailRow(t, next(), db, `a:1 a -> - record "ready"`)
+	interrupt()
+	if got := finish(); got.code != 0 || !strings.Contains(got.stderr, "fifo.json") {
+		t.Fatalf("tail with a FIFO index entry: %+v", got)
+	}
+}
+
+func TestTailWithoutDBKeepsFollowingDuringLockAndSkipsRecoveryHistory(t *testing.T) {
+	e := newEnv(t)
+	locked := e.db("locked.db", "a")
+	healthy := e.db("healthy.db", "a")
+	for i := range 10 {
+		e.ok("record", locked, "--from", "a", "--file", e.file(fmt.Sprintf("old %d", i)))
+	}
+	e.ok("record", healthy, "--from", "a", "--file", e.file("ready"))
+	db, err := sql.Open("sqlite", locked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec("PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	next, finish, interrupt := startTailWithTimeout(t, e, 3*time.Second)
+	assertTailRow(t, next(), healthy, `a:1 a -> - record "ready"`)
+	e.ok("record", healthy, "--from", "a", "--file", e.file("while locked"))
+	assertTailRow(t, next(), healthy, `a:2 a -> - record "while locked"`)
+
+	if _, err := db.Exec("COMMIT"); err != nil {
+		t.Fatal(err)
+	}
+	// Give tail a chance to establish the recovered book's cursor.
+	time.Sleep(time.Second)
+	e.ok("record", locked, "--from", "a", "--file", e.file("after recovery"))
+	assertTailRow(t, next(), locked, `a:11 a -> - record "after recovery"`)
+	interrupt()
+	if got := finish(); got.code != 0 || !strings.Contains(got.stderr, "logbook の lock") || strings.Count(got.stderr, "\n") != 1 {
+		t.Fatalf("tail after lock recovery: %+v", got)
+	}
+}
+
+func TestTailWithoutDBFollowsReregistrationAtSamePath(t *testing.T) {
+	e := newEnv(t)
+	anchor := e.db("anchor.db", "a")
+	db := e.db("reused.db", "a")
+	e.ok("record", anchor, "--from", "a", "--file", e.file("ready"))
+	next, finish, interrupt := startTailWithTimeout(t, e, 3*time.Second)
+	assertTailRow(t, next(), anchor, `a:1 a -> - record "ready"`)
+	e.ok("close", db, "--by", "a")
+	assertTailRow(t, next(), db, `a:1 a -> - close ""`)
+	if err := os.Rename(db, db+".old"); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Remove(db + suffix); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	if listed := e.ok("index", "--all")["logbooks"].([]any); len(listed) != 1 {
+		t.Fatalf("removed book is still listed: %v", listed)
+	}
+	e.ok("create", db, "--writer", "a")
+	e.ok("record", db, "--from", "a", "--file", e.file("new registration"))
+	assertTailRow(t, next(), db, `a:1 a -> - record "new registration"`)
+	interrupt()
+	if got := finish(); got.code != 0 || got.stderr != "" {
+		t.Fatalf("tail after re-registration: %+v", got)
+	}
+}
+
+func TestTailWithoutDBRetriesInitialIndexRead(t *testing.T) {
+	e := newEnv(t)
+	closed := e.db("closed.db", "a")
+	e.ok("record", closed, "--from", "a", "--file", e.file("closed before startup"))
+	e.ok("close", closed, "--by", "a")
+	open := e.db("open.db", "a")
+	e.ok("record", open, "--from", "a", "--file", e.file("open before startup"))
+	index := filepath.Join(e.state, "logbook", "index")
+	if err := os.Rename(index, index+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(index, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	warned := make(tailWarning, 1)
+	cmd := e.cmd("tail")
+	cmd.Stderr = warned
+	next, finish, interrupt := startTailCommand(t, cmd, 3*time.Second)
+	select {
+	case <-warned:
+	case <-time.After(3 * time.Second):
+		t.Fatal("tail did not warn that the index was unreadable")
+	}
+	if err := os.Rename(index, index+".unreadable"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(index+".saved", index); err != nil {
+		t.Fatal(err)
+	}
+
+	assertTailRow(t, next(), open, `a:1 a -> - record "open before startup"`)
+	interrupt()
+	if got := finish(); got.code != 0 || strings.Count(got.stderr, "\n") != 1 {
+		t.Fatalf("tail after index recovery: %+v", got)
+	}
+}
+
+type tailWarning chan struct{}
+
+func (w tailWarning) Write(p []byte) (int, error) {
+	select {
+	case w <- struct{}{}:
+	default:
+	}
+	return len(p), nil
+}
+
+func TestTailWithoutDBFollowsBooksUnderFileDescriptorLimit(t *testing.T) {
+	e := newEnv(t)
+	var books []string
+	for i := range 40 {
+		books = append(books, e.db(fmt.Sprintf("book-%02d.db", i), "a"))
+	}
+	e.ok("record", books[0], "--from", "a", "--file", e.file("ready"))
+	cli := e.cmd("tail")
+	cmd := exec.Command("sh", "-c", `ulimit -n 96 && exec "$@"`, "sh", cli.Path, "tail")
+	cmd.Env = cli.Env
+	next, finish, interrupt := startTailCommand(t, cmd, 5*time.Second)
+	assertTailRow(t, next(), books[0], `a:1 a -> - record "ready"`)
+
+	want := make(map[string]bool)
+	body := e.file("new")
+	for _, db := range books {
+		ref := e.ok("record", db, "--from", "a", "--file", body)["ref"].(string)
+		want[strconv.Quote(canonicalTailPath(t, db))+" "+ref+` a -> - record "new"`] = true
+	}
+	for range books {
+		line := next()
+		if !want[line] {
+			t.Fatalf("unexpected or duplicate output: %q", line)
+		}
+		delete(want, line)
+	}
+	interrupt()
+	if got := finish(); got.code != 0 || got.stderr != "" {
+		t.Fatalf("tail under file descriptor limit: %+v", got)
 	}
 }
 
@@ -452,13 +676,26 @@ func assertTailRow(t *testing.T, got, db, row string) {
 
 func startTail(t *testing.T, e *env, args ...string) (next func() string, finish func() result, interrupt func()) {
 	t.Helper()
-	cmd := e.cmd(append([]string{"tail"}, args...)...)
+	return startTailWithTimeout(t, e, 10*time.Second, args...)
+}
+
+func startTailWithTimeout(t *testing.T, e *env, timeout time.Duration, args ...string) (next func() string, finish func() result, interrupt func()) {
+	t.Helper()
+	return startTailCommand(t, e.cmd(append([]string{"tail"}, args...)...), timeout)
+}
+
+func startTailCommand(t *testing.T, cmd *exec.Cmd, timeout time.Duration) (next func() string, finish func() result, interrupt func()) {
+	t.Helper()
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	if cmd.Stderr == nil {
+		cmd.Stderr = &stderr
+	} else {
+		cmd.Stderr = io.MultiWriter(&stderr, cmd.Stderr)
+	}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -479,7 +716,7 @@ func startTail(t *testing.T, e *env, args ...string) (next func() string, finish
 				t.Fatal(err)
 			}
 			return ok
-		case <-time.After(10 * time.Second):
+		case <-time.After(timeout):
 			t.Fatal("tail did not produce a line or exit")
 			return false
 		}

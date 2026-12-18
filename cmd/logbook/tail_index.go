@@ -13,7 +13,11 @@ import (
 	"github.com/swat9013/logbook/internal/logbook"
 )
 
-const tailIndexInterval = time.Second
+const (
+	tailIndexInterval = time.Second
+	// A WAL connection can hold the database, WAL and shared-memory files open.
+	tailIndexConnectionLimit = 24
+)
 
 type indexedTailRow struct {
 	path string
@@ -21,20 +25,21 @@ type indexedTailRow struct {
 }
 
 type indexedTailBook struct {
-	path    string
-	file    os.FileInfo
-	book    *logbook.Book
-	cursor  map[string]logbook.TailPosition
-	version int64
-	initial bool
-	warned  string
+	path     string
+	file     os.FileInfo
+	book     *logbook.Book
+	cursor   map[string]logbook.TailPosition
+	version  int64
+	initial  bool
+	warned   string
+	nextPoll time.Time
 }
 
 func tailIndex(stdout, stderr io.Writer) error {
 	stop := notifyBrokenTailPipe()
 	defer stop()
 
-	seen := make(map[string]bool)
+	seen := make(map[string]string)
 	active := make(map[string]*indexedTailBook)
 	defer func() {
 		for _, book := range active {
@@ -45,22 +50,45 @@ func tailIndex(stdout, stderr io.Writer) error {
 	var lastRefresh time.Time
 	initial := true
 	for {
+		firstSnapshot := false
 		if time.Since(lastRefresh) >= tailIndexInterval {
 			lastRefresh = time.Now()
-			entries, warnings := tailIndexEntries(stderr, indexWarnings)
+			entries, warnings, err := tailIndexEntries(stderr, indexWarnings)
 			indexWarnings = warnings
+			firstSnapshot = initial && err == nil
 			for _, entry := range entries {
-				if !seen[entry.Path] {
-					seen[entry.Path] = true
+				registration := entry.Registration
+				if registration == "" {
+					registration = entry.CreatedAt
+				}
+				if previous, ok := seen[entry.Path]; !ok || previous != registration {
+					seen[entry.Path] = registration
+					if book := active[entry.Path]; book != nil {
+						book.disconnect()
+					}
 					active[entry.Path] = &indexedTailBook{
-						path: entry.Path, initial: initial, cursor: make(map[string]logbook.TailPosition),
+						path: entry.Path, initial: firstSnapshot, cursor: make(map[string]logbook.TailPosition),
 					}
 				}
 			}
 		}
+		history := 0
+		if firstSnapshot {
+			history = tailHistory
+		}
+		var connections int
+		for _, book := range active {
+			if book.book != nil {
+				connections++
+			}
+		}
 		var rows []indexedTailRow
 		for path, book := range active {
-			batch, closed, err := book.poll()
+			if time.Now().Before(book.nextPoll) {
+				continue
+			}
+			connected := book.book != nil
+			batch, closed, err := book.poll(history)
 			if err != nil {
 				code := "not_logbook"
 				var refusal *logbook.Error
@@ -84,10 +112,17 @@ func tailIndex(stdout, stderr io.Writer) error {
 			if closed {
 				book.disconnect()
 				delete(active, path)
+			} else if !connected {
+				if connections >= tailIndexConnectionLimit {
+					book.disconnect()
+					book.nextPoll = time.Now().Add(tailIndexInterval)
+				} else {
+					connections++
+				}
 			}
 		}
 		slices.SortFunc(rows, compareIndexedTailRows)
-		if initial {
+		if firstSnapshot {
 			rows = rows[max(0, len(rows)-tailHistory):]
 			initial = false
 		}
@@ -100,7 +135,7 @@ func tailIndex(stdout, stderr io.Writer) error {
 	}
 }
 
-func tailIndexEntries(stderr io.Writer, warned map[string]bool) ([]logbook.Entry, map[string]bool) {
+func tailIndexEntries(stderr io.Writer, warned map[string]bool) ([]logbook.Entry, map[string]bool, error) {
 	warnings := make(map[string]bool)
 	report := func(path string, err error) {
 		if !warned[path] {
@@ -118,18 +153,21 @@ func tailIndexEntries(stderr io.Writer, warned map[string]bool) ([]logbook.Entry
 		}
 		report(entry.Path, fmt.Errorf("索引の DB の path は絶対 path である必要がある"))
 		return true
-	}), warnings
+	}), warnings, err
 }
 
 func warnTailIndex(stderr io.Writer, path string, err error) {
 	fmt.Fprintf(stderr, "tail: %q: %q\n", path, err.Error())
 }
 
-func (b *indexedTailBook) poll() ([]logbook.TailRow, bool, error) {
+func (b *indexedTailBook) poll(history int) ([]logbook.TailRow, bool, error) {
 	if b.file == nil {
 		file, err := statTailFile(b.path)
 		if err != nil {
 			return nil, false, err
+		}
+		if !file.Mode().IsRegular() {
+			return nil, false, fmt.Errorf("logbook の file は通常ファイルである必要がある")
 		}
 		b.file = file
 	}
@@ -138,7 +176,7 @@ func (b *indexedTailBook) poll() ([]logbook.TailRow, bool, error) {
 	}
 	connected := b.book != nil
 	if !connected {
-		book, err := logbook.OpenReadOnly(b.path)
+		book, err := logbook.OpenReadOnlyForPolling(b.path)
 		if err != nil {
 			return nil, false, err
 		}
@@ -151,8 +189,9 @@ func (b *indexedTailBook) poll() ([]logbook.TailRow, bool, error) {
 	// snapshot より先に version を読む。並行する commit は次回にも検出できる。
 	var rows []logbook.TailRow
 	var closed bool
+	var positions map[string]logbook.TailPosition
 	if b.initial {
-		rows, closed, err = b.book.RecentOpenTailRows(tailHistory)
+		rows, positions, closed, err = b.book.RecentOpenTailRows(history)
 	} else {
 		rows, err = b.book.TailRowsAfter(b.cursor)
 	}
@@ -163,6 +202,9 @@ func (b *indexedTailBook) poll() ([]logbook.TailRow, bool, error) {
 		return nil, false, err
 	}
 	b.initial = false
+	if positions != nil {
+		b.cursor = positions
+	}
 	b.version = version
 	advanceTailCursor(b.cursor, rows)
 	for i := range rows {
