@@ -115,21 +115,38 @@ type Listed struct {
 	Closed    bool    `json:"closed"`
 }
 
-// Index は索引の logbook を返す (L19)。file が無い logbook の項を消し、閉じた logbook は all が無ければ出さない。
-// 読めない項は飛ばし、理由を warn に渡す。
-func Index(all bool, warn func(string)) ([]Listed, error) {
+// ReadIndexEntries は索引の項を読む。DB を開かず、索引も変更しない。
+// 読めない項は飛ばし、項の path と理由を warn に渡す。
+func ReadIndexEntries(warn func(path string, err error)) ([]Entry, error) {
+	files, err := readIndexEntries(warn)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]Entry, 0, len(files))
+	for _, file := range files {
+		entries = append(entries, file.entry)
+	}
+	return entries, nil
+}
+
+type indexEntryFile struct {
+	entry Entry
+	path  string
+}
+
+func readIndexEntries(warn func(path string, err error)) ([]indexEntryFile, error) {
 	dir, err := IndexDir()
 	if err != nil {
 		return nil, fail("not_logbook", "索引の置き場を決められない: %v", err)
 	}
 	names, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		return []Listed{}, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail("not_logbook", "索引を読めない (%s: %v)", dir, err)
 	}
-	out := []Listed{}
+	var entries []indexEntryFile
 	for _, n := range names {
 		if n.IsDir() || !strings.HasSuffix(n.Name(), ".json") {
 			continue
@@ -137,16 +154,37 @@ func Index(all bool, warn func(string)) ([]Listed, error) {
 		p := filepath.Join(dir, n.Name())
 		raw, err := os.ReadFile(p)
 		if err != nil {
-			warn(fmt.Sprintf("索引の項を読めない (%s: %v)", p, err))
+			warn(p, err)
 			continue
 		}
 		var e Entry
-		if err := json.Unmarshal(raw, &e); err != nil || e.Path == "" {
-			warn(fmt.Sprintf("索引の項を読めない (%s)", p))
+		if err := json.Unmarshal(raw, &e); err != nil {
+			warn(p, err)
 			continue
 		}
+		if e.Path == "" {
+			warn(p, errors.New("索引の項に DB の path が無い"))
+			continue
+		}
+		entries = append(entries, indexEntryFile{entry: e, path: p})
+	}
+	return entries, nil
+}
+
+// Index は索引の logbook を返す (L19)。file が無い logbook の項を消し、閉じた logbook は all が無ければ出さない。
+// 読めない項は飛ばし、理由を warn に渡す。
+func Index(all bool, warn func(string)) ([]Listed, error) {
+	entries, err := readIndexEntries(func(path string, err error) {
+		warn(fmt.Sprintf("索引の項を読めない (%s: %v)", path, err))
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []Listed{}
+	for _, file := range entries {
+		e := file.entry
 		if _, err := os.Stat(e.Path); errors.Is(err, os.ErrNotExist) {
-			_ = os.Remove(p)
+			_ = os.Remove(file.path)
 			continue
 		}
 		b, err := Open(e.Path)

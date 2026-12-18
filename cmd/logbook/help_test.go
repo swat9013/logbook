@@ -134,15 +134,6 @@ func TestHelpReportsOutputError(t *testing.T) {
 	}
 }
 
-func TestTailWithoutDBShowsHowToFindOne(t *testing.T) {
-	e := newEnv(t)
-	for _, args := range [][]string{{"tail"}, {"tail", "--"}} {
-		if got := e.run(args...); got.code != 2 || got.stdout != "" || !strings.Contains(got.stderr, "logbook index") {
-			t.Errorf("%v: %+v", args, got)
-		}
-	}
-}
-
 func TestHelpFlagsKeepValuesAndArgumentsAfterDoubleDash(t *testing.T) {
 	e := newEnv(t)
 	db := filepath.Join(e.dir, "book.db")
@@ -167,7 +158,7 @@ func TestUsageErrorsPointToRelevantHelp(t *testing.T) {
 		{nil, "logbook --help"},
 		{[]string{"typo"}, "logbook --help"},
 		{[]string{"help", "typo"}, "logbook --help"},
-		{[]string{"tail"}, "logbook tail --help"},
+		{[]string{"tail", "first.db", "second.db"}, "logbook tail --help"},
 		{[]string{"worklist"}, "logbook worklist --help"},
 		{[]string{"worklist", "typo"}, "logbook worklist --help"},
 		{[]string{"help", "worklist", "typo"}, "logbook worklist --help"},

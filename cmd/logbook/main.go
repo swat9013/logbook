@@ -98,9 +98,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		topic := helpTopic(args)
 		help := strings.TrimSpace("logbook "+strings.Join(topic, " ")) + " --help"
 		fmt.Fprintf(stderr, "引数の誤り: %s\n使い方: %s\n詳細は %s\n", ue.msg, helpSynopsis(topic), help)
-		if len(args) > 0 && args[0] == "tail" && (len(args) == 1 || len(args) == 2 && args[1] == "--") {
-			fmt.Fprintln(stderr, "DB を探すには logbook index を使う。")
-		}
 		return 2
 	case errors.As(err, &le):
 		line, _ := json.Marshal(map[string]string{"error": le.Code, "message": le.Message})
@@ -550,11 +547,18 @@ func dispatch(args []string, stdout, stderr io.Writer) error {
 			return emit(stdout, res)
 		})
 	case "tail":
-		p, err := parse(rest, spec{pos: 1})
+		p, err := parse(rest, spec{pos: -2})
 		if err != nil {
 			return err
 		}
-		return tail(p.pos[0], stdout)
+		switch len(p.pos) {
+		case 0:
+			return tailIndex(stdout, stderr)
+		case 1:
+			return tail(p.pos[0], stdout)
+		default:
+			return usagef("位置引数は 1 個まで (受けたのは %d 個)", len(p.pos))
+		}
 	case "unread", "open-requests", "unhandled":
 		flag := map[string]string{"unread": "reader", "open-requests": "to", "unhandled": "to"}[cmd]
 		p, err := parse(rest, spec{pos: 1, values: vals(flag), required: []string{flag}})

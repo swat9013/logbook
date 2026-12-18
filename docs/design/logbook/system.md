@@ -36,7 +36,7 @@
 | logbook の置き場 | 外 | (B9) と「7. logbook の単位と置き場」が決める | 双方向 | message・acknowledgement・記録の行・閉じる行 |
 | 仕事の持ち主 (使う側の仕組み) | 外 (アクター) | CLI ((B5)・(B75)) | 双方向 | 持ち主 → logbook: logbook を作る・書き手を足す・記録の行・閉じる行。logbook → 持ち主: 記録の行と message の全行 |
 | 横断して読む者 (worklist handler など) | 外 (アクター) | CLI ((B5)・(B75)) | logbook → 読む者 | 登録の索引に載った、開いている logbook の一覧 |
-| 観察する人 ((B31)) | 外 (アクター) | CLI (`tail`) | logbook → 観察する人 | 全書き手の直近の行と新着の行を人が読む文で表示 |
+| 観察する人 ((B31)) | 外 (アクター) | CLI (`tail`) | logbook → 観察する人 | 登録済みの開いている logbook 全体、または指定した 1 冊から、直近の行と新着の行を人が読む文で表示 |
 | 登録の索引の置き場 | 外 | (B86) が決める | 双方向 | logbook 1 冊ごとの項 (path・label) |
 
 - (B5) logbook の操作は port にしない

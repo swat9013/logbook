@@ -33,7 +33,7 @@ var rootHelp = []helpGroup{
 		{"close", "<db> --by <書き手> [--file <理由の path>]", "DB を閉じる", "logbook close ./job.db --by sender"},
 	}},
 	{"行を読む・追う", []helpCommand{
-		{"tail", "<db>", "直近 10 行と新しい行を人向けに表示する", "logbook index\nlogbook index --all\nlogbook tail /path/to/job.db"},
+		{"tail", "[<db>]", "登録済みの開いている DB 全体の直近 10 行と新着を表示する", "logbook tail\nlogbook tail /path/to/job.db"},
 		{"rows", "<db> [--writer <書き手>] [--kind <種類>] [--after <ref>]...", "全行または条件に合う行を JSON で読む", "logbook rows ./job.db --after sender:2"},
 		{"unread", "<db> --reader <読み手>", "自分に宛てた未読の行を読む", "logbook unread ./job.db --reader receiver"},
 		{"open-requests", "<db> --to <宛先>", "返答も取り消しもない依頼を読む", "logbook open-requests ./job.db --to receiver"},
@@ -123,13 +123,13 @@ func writeHelp(stdout io.Writer, topic []string) error {
 	case "":
 		fmt.Fprintln(&out, "\n依頼・知らせ・返答を、受信を確かめられる行として受け渡す。")
 		writeHelpGroups(&out, rootHelp)
-		fmt.Fprint(&out, "\nDB を探すには logbook index を実行し、一覧の path（絶対 path）を確認する。\n閉じた DB も探すには logbook index --all を使う。\n例: logbook tail /path/to/job.db\n\n個別の構文は logbook help <command>、手順は logbook guide。\n")
+		fmt.Fprint(&out, "\n開いている登録済み DB をまとめて追うには logbook tail を使う。\n1 冊を指定するには logbook index で path（絶対 path）を確認する。\n閉じた DB も探すには logbook index --all を使う。\n例: logbook tail /path/to/job.db\n\n個別の構文は logbook help <command>、手順は logbook guide。\n")
 	default:
 		command := commandHelp(topic)
 		fmt.Fprintln(&out, "\n"+command.summary+"。")
 		switch name {
 		case "tail":
-			fmt.Fprintln(&out, "\nlogbook index で登録済み DB の path（絶対 path）を確認し、<db> に渡す。\n閉じた DB も探すには logbook index --all を使う。\n読んだ印は付かず、未読はそのまま。閉じる行を表示するか Ctrl+C で終了する。")
+			fmt.Fprintln(&out, "\n<db> を省くと、全 DB 合計の直近 10 行と新着を DB の path 付きで表示する。\n新しい登録も自動で追い、Ctrl+C で終了する。\n1 冊を指定するには logbook index で path（絶対 path）を確認する。\n閉じた DB も探すには logbook index --all を使う。\n<db> を指定した場合は閉じる行を表示するか Ctrl+C で終了する。読んだ印は付かず、未読はそのまま。")
 		case "index":
 			fmt.Fprintln(&out, "\n--all を付けると閉じた DB も一覧に含める。")
 		case "worklist":

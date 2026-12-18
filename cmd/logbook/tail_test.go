@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -318,9 +319,140 @@ func TestTailReportsBrokenOutputPipe(t *testing.T) {
 	}
 }
 
-func startTail(t *testing.T, e *env, db string) (next func() string, finish func() result, interrupt func()) {
+func TestTailWithoutDBShowsTenRowsAcrossOpenBooks(t *testing.T) {
+	e := newEnv(t)
+	first := e.db("first\x1b\n/shared.db", "a", "b")
+	second := e.db("second/shared.db", "a", "b")
+	closed := e.db("closed.db", "a")
+	e.post(closed, "a", "a", "notice", "closed before startup")
+	e.ok("close", closed, "--by", "a")
+	for i := 1; i <= 12; i++ {
+		db := first
+		if i%2 == 0 {
+			db = second
+		}
+		e.post(db, "a", "b", "notice", fmt.Sprintf("row %d", i))
+	}
+	for offset, db := range []string{first, second} {
+		conn, err := sql.Open("sqlite", db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = conn.Exec("DROP TRIGGER logbook_a_no_update; UPDATE logbook_a SET at = printf('2026-01-01T00:00:%02dZ', id*2-1+?)", offset)
+		conn.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	next, finish, interrupt := startTail(t, e)
+	for i := 3; i <= 12; i++ {
+		db := first
+		if i%2 == 0 {
+			db = second
+		}
+		want := fmt.Sprintf("%q a:%d a -> b notice %q", canonicalTailPath(t, db), (i+1)/2, fmt.Sprintf("row %d", i))
+		if got := next(); got != want {
+			t.Fatalf("tail: got %q, want %q", got, want)
+		}
+	}
+	e.ok("add-writer", second, "--writer", "c")
+	ref := e.post(second, "c", "a", "notice", "still unread")
+	if got, want := next(), strconv.Quote(canonicalTailPath(t, second))+" "+ref+` c -> a notice "still unread"`; got != want {
+		t.Fatalf("tail: got %q, want %q", got, want)
+	}
+	eqList(t, refs(rowsOf(e.ok("unread", second, "--reader", "a"))), []string{ref})
+	interrupt()
+	if got := finish(); got.code != 0 || got.stderr != "" {
+		t.Fatalf("tail after Ctrl+C: %+v", got)
+	}
+}
+
+func TestTailWithDoubleDashFollowsNewRegistrationsAfterAllBooksClose(t *testing.T) {
+	e := newEnv(t)
+	first := e.db("first.db", "a", "b")
+	e.post(first, "a", "b", "notice", "ready")
+	next, finish, interrupt := startTail(t, e, "--")
+	assertTailRow(t, next(), first, `a:1 a -> b notice "ready"`)
+	e.ok("close", first, "--by", "a")
+	assertTailRow(t, next(), first, `a:2 a -> - close ""`)
+
+	second := e.db("short-lived.db", "b")
+	e.ok("record", second, "--from", "b", "--file", e.file("short-lived"))
+	e.ok("close", second, "--by", "b")
+	assertTailRow(t, next(), second, `b:1 b -> - record "short-lived"`)
+	assertTailRow(t, next(), second, `b:2 b -> - close ""`)
+	interrupt()
+	if got := finish(); got.code != 0 || got.stderr != "" {
+		t.Fatalf("tail after Ctrl+C: %+v", got)
+	}
+}
+
+func TestTailWithoutDBIsolatesBrokenBooksAndKeepsTheirRegistrations(t *testing.T) {
+	e := newEnv(t)
+	missing := e.db("missing.db", "a")
+	replaced := e.db("replaced.db", "a")
+	broken := e.db("broken.db", "a")
+	healthy := e.db("healthy.db", "a", "b")
+	for _, db := range []*string{&missing, &replaced, &broken} {
+		*db = canonicalTailPath(t, *db)
+	}
+	e.post(healthy, "a", "b", "notice", "ready")
+	next, finish, interrupt := startTail(t, e)
+	assertTailRow(t, next(), healthy, `a:1 a -> b notice "ready"`)
+
+	if err := os.Remove(missing); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(broken, []byte("invalid SQLite"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// 別の inode を先に用意して、追跡中の path に置く。
+	other := newEnv(t)
+	replacement := other.db("replacement.db", "a")
+	other.ok("record", replacement, "--from", "a", "--file", other.file("replacement"))
+	if err := os.Rename(replacement, replaced); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"after failures", "still following"} {
+		ref := e.post(healthy, "a", "b", "notice", text)
+		assertTailRow(t, next(), healthy, ref+` a -> b notice `+strconv.Quote(text))
+	}
+	interrupt()
+	got := finish()
+	if got.code != 0 {
+		t.Fatalf("tail after Ctrl+C: %+v", got)
+	}
+	for _, db := range []string{missing, replaced, broken} {
+		if count := strings.Count(got.stderr, strconv.Quote(db)); count != 1 {
+			t.Errorf("tail warned about %q %d times: %q", db, count, got.stderr)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(e.state, "logbook", "index"))
+	if err != nil || len(entries) != 4 {
+		t.Fatalf("tail changed the registrations: %v, %v", entries, err)
+	}
+}
+
+func canonicalTailPath(t *testing.T, path string) string {
 	t.Helper()
-	cmd := e.cmd("tail", db)
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func assertTailRow(t *testing.T, got, db, row string) {
+	t.Helper()
+	if want := strconv.Quote(canonicalTailPath(t, db)) + " " + row; got != want {
+		t.Fatalf("tail: got %q, want %q", got, want)
+	}
+}
+
+func startTail(t *testing.T, e *env, args ...string) (next func() string, finish func() result, interrupt func()) {
+	t.Helper()
+	cmd := e.cmd(append([]string{"tail"}, args...)...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

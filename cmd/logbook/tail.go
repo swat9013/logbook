@@ -20,10 +20,8 @@ const (
 )
 
 func tail(path string, stdout io.Writer) error {
-	// stdout の pipe が閉じた場合も、write のエラーとして報告する。
-	brokenPipe := make(chan os.Signal, 1)
-	signal.Notify(brokenPipe, syscall.SIGPIPE)
-	defer signal.Stop(brokenPipe)
+	stop := notifyBrokenTailPipe()
+	defer stop()
 
 	original, err := statTailFile(path)
 	if err != nil {
@@ -43,22 +41,33 @@ func tail(path string, stdout io.Writer) error {
 			return err
 		}
 		// 初回に表示しない行も含め、書き手ごとの番号と最大時刻を覚える。
-		for _, row := range rows {
-			cursor[row.Writer] = logbook.TailPosition{ID: row.ID, OrderAt: row.OrderAt}
-		}
+		advanceTailCursor(cursor, rows)
 		slices.SortStableFunc(rows, compareTailRows)
 		if initial {
 			rows = rows[max(0, len(rows)-tailHistory):]
 		}
 		for _, row := range rows {
-			if err := printTailRow(stdout, row); err != nil {
-				return &logbook.Error{Code: "output_error", Message: fmt.Sprintf("tail の出力を書けない: %v", err)}
+			if err := printTailRow(stdout, "", row); err != nil {
+				return err
 			}
 		}
 		if len(rows) > 0 && rows[len(rows)-1].Kind == "close" {
 			return nil
 		}
 		time.Sleep(tailInterval)
+	}
+}
+
+func notifyBrokenTailPipe() func() {
+	// stdout の pipe が閉じた場合も、write のエラーとして報告する。
+	brokenPipe := make(chan os.Signal, 1)
+	signal.Notify(brokenPipe, syscall.SIGPIPE)
+	return func() { signal.Stop(brokenPipe) }
+}
+
+func advanceTailCursor(cursor map[string]logbook.TailPosition, rows []logbook.TailRow) {
+	for _, row := range rows {
+		cursor[row.Writer] = logbook.TailPosition{ID: row.ID, OrderAt: row.OrderAt}
 	}
 }
 
@@ -102,7 +111,7 @@ func compareTailRows(a, b logbook.TailRow) int {
 	}
 }
 
-func printTailRow(stdout io.Writer, row logbook.TailRow) error {
+func printTailRow(stdout io.Writer, prefix string, row logbook.TailRow) error {
 	to := "-"
 	if row.To != nil {
 		to = escapeTailField(*row.To)
@@ -111,8 +120,10 @@ func printTailRow(stdout io.Writer, row logbook.TailRow) error {
 	if row.Body != nil {
 		body = " " + strconv.Quote(*row.Body)
 	}
-	_, err := fmt.Fprintf(stdout, "%s:%d %s -> %s %s%s\n", row.Writer, row.ID, row.Writer, to, escapeTailField(row.Kind), body)
-	return err
+	if _, err := fmt.Fprintf(stdout, "%s%s:%d %s -> %s %s%s\n", prefix, row.Writer, row.ID, row.Writer, to, escapeTailField(row.Kind), body); err != nil {
+		return &logbook.Error{Code: "output_error", Message: fmt.Sprintf("tail の出力を書けない: %v", err)}
+	}
+	return nil
 }
 
 func escapeTailField(text string) string {
