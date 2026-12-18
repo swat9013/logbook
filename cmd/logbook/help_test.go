@@ -136,8 +136,10 @@ func TestHelpReportsOutputError(t *testing.T) {
 
 func TestTailWithoutDBShowsHowToFindOne(t *testing.T) {
 	e := newEnv(t)
-	if got := e.run("tail"); got.code != 2 || got.stdout != "" || !strings.Contains(got.stderr, "logbook index") {
-		t.Fatalf("tail: %+v", got)
+	for _, args := range [][]string{{"tail"}, {"tail", "--"}} {
+		if got := e.run(args...); got.code != 2 || got.stdout != "" || !strings.Contains(got.stderr, "logbook index") {
+			t.Errorf("%v: %+v", args, got)
+		}
 	}
 }
 

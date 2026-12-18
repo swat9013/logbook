@@ -98,7 +98,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		topic := helpTopic(args)
 		help := strings.TrimSpace("logbook "+strings.Join(topic, " ")) + " --help"
 		fmt.Fprintf(stderr, "引数の誤り: %s\n使い方: %s\n詳細は %s\n", ue.msg, helpSynopsis(topic), help)
-		if len(args) == 1 && args[0] == "tail" {
+		if len(args) > 0 && args[0] == "tail" && (len(args) == 1 || len(args) == 2 && args[1] == "--") {
 			fmt.Fprintln(stderr, "DB を探すには logbook index を使う。")
 		}
 		return 2

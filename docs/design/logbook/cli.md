@@ -47,7 +47,7 @@
 
 - (L43) `logbook -h`・`logbook --help`・`logbook help` は同じコマンド一覧を stdout に出して exit 0 で終わる。一覧は用途別の説明、`index` で登録済み DB の絶対 path を探す方法、`tail` の例、`guide` への案内を含む
 - (L44) `logbook help <command>` と `logbook <command> --help` は同じ概要・構文・例を出す。`logbook worklist -h`・`logbook worklist --help`・`logbook help worklist` は配下の一覧も出す。worklist の個別のヘルプは `logbook help worklist <command>` と `logbook worklist <command> --help` で出す。`logbook help -h` と `logbook help --help` は `logbook help help` と同じヘルプを出す。個別のコマンドの引数に渡された `-h` は位置引数として扱う。ヘルプ表示に DB や索引は不要で、読み書きもしない。`--` より後の位置引数や、値を取る flag の値はヘルプ指定として扱わない
-- (L45) 引数なしと引数の誤りでは、理由・短い構文・該当するヘルプへの案内を stderr に出して exit 2 で終わる。コマンド名が分からない場合は、該当する階層の一覧へ案内する。`logbook tail` を引数なしで呼ぶと、DB を探す `logbook index` も案内する
+- (L45) 引数なしと引数の誤りでは、理由・短い構文・該当するヘルプへの案内を stderr に出して exit 2 で終わる。コマンド名が分からない場合は、該当する階層の一覧へ案内する。`logbook tail` と `logbook tail --` は、DB を探す `logbook index` も案内する
 
 ### logbook の操作
 
