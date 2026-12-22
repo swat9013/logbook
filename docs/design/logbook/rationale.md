@@ -133,7 +133,7 @@
 - 根拠 (B83): 人が決めた (2026-12-16)。独立させる目的が swat-skills を読み込まない agent に使わせることなので、host の PATH に binary を 1 つ入れることは避けられない。skill が別に取りに行くと、同じ file を 2 つの版の binary が読み書きしうる
 - 却下 (B75): Python の package (`uv tool install`) にする案。理由: 利用者に uv と Python を求め、herdr の mod など Python を持たない呼び出し元にも runtime を入れさせる
 - 却下 (B79): MCP server にする案。理由: 上の根拠 (B79) のとおり
-- 却下 (B10): 既製の道具 (agmsg・mcp_agent_mail_rust・Claude Code の SendMessage と agent teams) に乗り換える案。理由: 2026-12-16 時点の一次ソースで、依頼が閉じるまでを扱う部分 (`wait-ack`・`open-requests`・`cancel`・`unhandled`) を持つものは無かった。人が乗り換えないと決めた
+- 却下 (B10): 既製の道具 (agmsg・mcp_agent_mail_rust・Claude Code の SendMessage と agent teams) に乗り換える案。理由: 2026-12-16 時点の一次ソースで、依頼が閉じるまでを扱う部分 (`wait-ack`・`open-requests`・`cancel`・`unhandled`) を持つものは無かった。人が乗り換えないと決めた。2026-12-22 に軽量な道具 5 つを比べた結果と、再評価の候補は[観測](observations/2026-12-22-lightweight-alternatives.md)にある
 - 却下 (B83): skill が実行時に release の binary を取りに行く案。理由: network が要り、plugin の data dir に 2 つ目の binary が置かれ、PATH の binary と版が割れうる
 - 根拠 (B11): A2A ([観測](observations/2026-11-29-a2a-specification.md)) は agent を network の endpoint として公開する前提で、local の session と subagent は endpoint を持たない。載せるには session ごとに常駐の server が要る
 - 却下 (B11): A2A を wire protocol として採る案。理由: 利用者の機械に常駐の process を置くことになり、goal の設計 doc が退けた構成 (goal の決定 0003 (swat-skills の `docs/design/goal/decision/0003-record-rows-as-source-and-dashboard.md`)) が戻る
