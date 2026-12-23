@@ -1,6 +1,6 @@
 # 0001. agent どうしの受け渡しを、経路ごとの仕組みではなく 1 つの mailbox に束ねる
 
-- Status: Accepted
+- Status: Superseded by [0007](0007-retire-logbook.md)
 - Date: 2026-11-29
 
 ## 決定

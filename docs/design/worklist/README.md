@@ -1,5 +1,7 @@
 # worklist の設計
 
+> 開発を終えた。使う側が移り終えたら archive する ([決定 0007](../logbook/decision/0007-retire-logbook.md))。新しい利用者は使い始めない。swat-skills・dotfiles・agent-home は、移り終えるまで今の手順で使う。
+
 agent が人に宛てた問い・依頼・知らせを人に見せ、人の答えと応えを agent へ返す、AI と人のあいだの messaging の汎用の仕組みが、何を約束するかの設計。仕組みの名前は worklist で、人の対応を待つ 1 件を work item、人に宛てた知らせを notification、それを人に見せる画面を worklist handler と呼ぶ。目的 → システム関連図 → ユースケース → ドメインモデル図の順で作った。
 
 worklist は [logbook の設計 doc](../logbook/README.md) の上に立つ。work item・notification・人の答えと応えは logbook の message として運ばれ、届いたか・逐語か・依頼が閉じたかの保証は logbook が持つ ([system.md](system.md) の (B4))。worklist が持つのは、本文の表現・答えの形・worklist handler との取り決めである ([system.md](system.md) の (B1)・(B6))。何を人に問い・頼み・知らせるかは、worklist を使う側の仕組み (goal を進める仕組み・設計を詰める作業・子の session に作業を任せる親の session) が決め、worklist はどの使う側の語も持たない ([system.md](system.md) の (B3)・(B60))。worklist の口は logbook の binary の `logbook worklist` の subcommand で、契約の正本は [logbook の cli.md](../logbook/cli.md) が持つ ([system.md](system.md) の (B54)・(B63))。
