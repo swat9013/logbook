@@ -1,6 +1,6 @@
 # worklist の設計
 
-> 開発を終えた。使う側が移り終えたら archive する ([決定 0007](../logbook/decision/0007-retire-logbook.md))。新しく使い始めない。
+> 開発を終えた。使う側が移り終えたら archive する ([決定 0007](../logbook/decision/0007-retire-logbook.md))。新しい利用者は使い始めない。swat-skills・dotfiles・agent-home は、移り終えるまで今の手順で使う。
 
 agent が人に宛てた問い・依頼・知らせを人に見せ、人の答えと応えを agent へ返す、AI と人のあいだの messaging の汎用の仕組みが、何を約束するかの設計。仕組みの名前は worklist で、人の対応を待つ 1 件を work item、人に宛てた知らせを notification、それを人に見せる画面を worklist handler と呼ぶ。目的 → システム関連図 → ユースケース → ドメインモデル図の順で作った。
 
