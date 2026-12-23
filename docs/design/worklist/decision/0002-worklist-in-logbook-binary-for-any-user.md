@@ -1,6 +1,6 @@
 # 0002. worklist を logbook の binary の名前空間に入れ、どの仕事にも使う人と AI の messaging にする
 
-- Status: Accepted
+- Status: Superseded by [logbook の 0007](../../logbook/decision/0007-retire-logbook.md)
 - Date: 2026-12-16
 
 ## 決定

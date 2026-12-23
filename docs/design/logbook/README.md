@@ -1,5 +1,7 @@
 # logbook の設計
 
+> 開発を終えた。使う側が移り終えたら archive する ([決定 0007](decision/0007-retire-logbook.md))。新しく使い始めない。
+
 agent どうし (session どうし・親と subagent) が、依頼・知らせ・返答を受け渡す仕組みが、何を約束するかの設計。仕組みの形は、書き手と終わりを共有する 1 回の仕事ごとに 1 冊を持ち、その仕事の書き手の全員が同じ 1 冊を使う連絡帳 (logbook) である。行は宛先を 1 つ持ち、書いた行は消さず、読まれたかと依頼が閉じたかは、後から書き足した行で決まる ([usecases.md](usecases.md) の (UC1-1)、設計規則 (9)・(11)、[system.md](system.md) の (B25)・(B72))。目的 → システム関連図 → ユースケース → ドメインモデル図の順で作った。
 
 logbook は Go の単一の binary `logbook` の CLI として配り、使う側の仕組みは subcommand だけを通して読み書きする。使い方の文書は binary に埋め込まれ、`logbook guide` で出る。swat-skills を読み込んでいない agent (agent-home の session・pstack・Codex) も、binary 1 つで同じ保証を受ける ([system.md](system.md) の (B75)〜(B83))。CLI の契約 (subcommand・JSON の出力・exit code) の正本は [cli.md](cli.md)、swat-skills の Python 版から移る道は [migration.md](migration.md) が持つ。

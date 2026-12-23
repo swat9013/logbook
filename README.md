@@ -1,5 +1,7 @@
 # logbook
 
+> 開発を終えた。使う側が移り終えたら archive する ([決定 0007](docs/design/logbook/decision/0007-retire-logbook.md))。新しく使い始めない。
+
 agent どうし (session どうし・親と subagent)、AI と人のあいだで、依頼・知らせ・返答を、届いたかを確かめられる行として受け渡す CLI。1 回の仕事ごとに 1 つの SQLite の file (logbook) を置き、書き手ごとの書き込み先に行を追記する。行は書き換えも消しもしない。
 
 - cgo の要らない単一の binary。どの agent も、binary 1 つで同じ保証を受ける

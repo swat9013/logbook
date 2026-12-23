@@ -1,6 +1,6 @@
 # 0001. 人との通信を、logbook の上に立つ worklist にする
 
-- Status: Accepted
+- Status: Superseded by [logbook の 0007](../../logbook/decision/0007-retire-logbook.md)
 - Date: 2026-12-13
 
 ## 決定
